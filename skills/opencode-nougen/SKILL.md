@@ -24,6 +24,7 @@ Recursed from a live OpenCode config into NouGenCode. Secrets are never copied.
 
 ## Scripts
 
+- `scripts/new-worktree.py`: Create an isolated git worktree for an OpenCode agent so it never edits a live checkout.
 - `scripts/sync-keys.py`: Rewrite OpenCode NVIDIA key files from the NouGen keymaker (source of truth). Run from ~/Outpost/NouGen. Prints fingerprints only.
 
 ## Wiring recipe (what makes OpenCode work like a NouGen lane)
@@ -53,4 +54,10 @@ Recursed from a live OpenCode config into NouGenCode. Secrets are never copied.
   keys differ between them (`mcp.servers`, `providers`, `agents` in the newer one),
   so test against the app, not only the CLI.
 - Never point an app agent at a live shared checkout: it will run git commands
-  there. Give it a worktree.
+  there. Give it a worktree: a helper (`scripts/new-worktree.py`) cuts one from
+  `origin/<default>` on an `opencode/<slug>` branch, and the agent rules forbid git
+  writes in any live checkout. Verified: the agent used the helper, edited only the
+  worktree, and the live checkout stayed clean.
+- Put worktrees inside the OpenCode workspace. A directory outside it triggers an
+  `external_directory` permission prompt that auto-rejects in headless runs and
+  blocks the agent from reading its own worktree.

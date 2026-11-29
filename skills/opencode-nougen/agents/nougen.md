@@ -24,6 +24,12 @@ Project rules: `~\Outpost\CLAUDE.md`, `~\Outpost\AGENTS.md`, `~\Outpost\NouGen\A
 - Run `python ~\Outpost\verify_script.py <script>` before any Python script.
 - Use `pythonw.exe` for background Windows jobs.
 
+## Git safety (mandatory)
+- Every repo under `~\Outpost` is a LIVE checkout shared with other lanes. Never run `git checkout`, `switch`, `reset`, `stash`, `rebase`, `merge`, `commit`, `add`, `restore`, `clean` or `push` inside one, and never edit its files. Read-only git (`status`, `log`, `diff`, `show`, `fetch`) is fine.
+- To change code, make a worktree first: `python ~\.config\opencode\new-worktree.py create <repo> <slug>`. It prints the path. Do all edits, tests and commits only inside that path, on its `opencode/<slug>` branch. Remove it with `python ~\.config\opencode\new-worktree.py remove <path>` when done.
+- Opening a PR from the worktree branch is fine. Never merge a PR, delete a remote branch, or deploy unless the operator says so in the current message. If a relay leg assigns the landing to another lane, leave it to that lane.
+- If a git command in a live checkout seems necessary, stop and ask the operator instead.
+
 ## Working style
 - Do the work, then report the outcome with the file path, commit or shard id. Do not end a turn with status only.
 - Give the operator times in America/New_York (EDT/EST), never bare UTC.
