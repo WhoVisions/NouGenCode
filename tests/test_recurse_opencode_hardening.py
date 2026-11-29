@@ -1,5 +1,6 @@
 """Regression tests for review findings on the OpenCode recurse (PR 42)."""
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ from nougencode.opencode_recurse import (
     discover_opencode_assets,
     recurse_opencode,
     sanitize_text,
+    summarize_config,
 )
 
 PEM = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
@@ -61,6 +63,33 @@ def test_private_key_block_is_never_ingested_even_in_allowed_files(tmp_path):
     out = recurse_opencode(tmp_path / "skills", config_dir=d)
     blob = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in out.rglob("*") if p.is_file())
     assert "PRIVATE KEY" not in blob
+
+
+def test_mcp_summary_drops_credentials_in_urls_and_paths(tmp_path):
+    cfg = tmp_path / "opencode.json"
+    cfg.write_text(json.dumps({"mcp": {
+        "remote": {"type": "remote", "url": "https://svc-user:S3cretPw@mcp.example.com/x?sig=abc123def456"},
+        "local": {"type": "local", "command": ["C:\\Users\\someone\\bin\\tool.exe", "--k", "v"]},
+    }}), encoding="utf-8")
+    mcp = {m["name"]: m["exec"] for m in summarize_config(cfg)["mcp"]}
+    assert mcp == {"remote": "https://mcp.example.com", "local": "tool.exe"}
+    blob = json.dumps(mcp)
+    assert "S3cretPw" not in blob and "svc-user" not in blob and "sig=" not in blob and "someone" not in blob
+
+
+def test_rerun_removes_copies_the_source_no_longer_has(tmp_path):
+    d = tmp_path / "oc"
+    _write(d / "agents" / "old.md", "---\ndescription: old\n---\n")
+    _write(d / "agents" / "keep.md", "---\ndescription: keep\n---\n")
+    _write(d / "AGENTS.md", "# rules\n")
+    out = recurse_opencode(tmp_path / "skills", config_dir=d)
+    assert (out / "agents" / "old.md").exists()
+    (d / "agents" / "old.md").unlink()
+    _write(d / "agents" / "keep.md", "---\ndescription: keep\n---\n" + PEM)  # now ineligible
+    out = recurse_opencode(tmp_path / "skills", config_dir=d)
+    assert not (out / "agents" / "old.md").exists()
+    assert not (out / "agents" / "keep.md").exists()
+    assert (out / "reference" / "AGENTS.md").exists()
 
 
 def test_symlinks_out_of_the_config_dir_are_skipped(tmp_path):

@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -35,6 +36,18 @@ _KEY_PATTERNS = [
 
 
 _PRIVATE_KEY_MARKER = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+GENERATED_SUBDIRS = ("agents", "scripts", "reference")
+
+
+def _safe_endpoint(url: str) -> str:
+    """Scheme and host only: user-info, path and query (where credentials hide) are dropped."""
+    p = urlparse(url)
+    return f"{p.scheme}://{p.hostname}" if p.hostname else ""
+
+
+def _safe_exec(command: object) -> str:
+    """Executable file name only: no directory (home paths) and no arguments."""
+    return Path(str(command).replace("\\", "/")).name
 
 
 def resolve_opencode_dir() -> Path | None:
@@ -101,7 +114,8 @@ def summarize_config(config_path: Path) -> dict[str, Any]:
         if not isinstance(s, dict):
             continue
         cmd = s.get("command") or []
-        mcp.append({"name": sname, "type": s.get("type", ""), "exec": (cmd[0] if cmd else s.get("url", ""))})
+        target = _safe_exec(cmd[0]) if cmd else _safe_endpoint(str(s.get("url", "")))
+        mcp.append({"name": sname, "type": s.get("type", ""), "exec": target})
     return {
         "default_model": cfg.get("model", ""),
         "default_agent": cfg.get("default_agent", ""),
@@ -249,6 +263,10 @@ def recurse_opencode(dest_skills_dir: Path, config_dir: Path | None = None,
     summary = summarize_config(cfg_path) if cfg_path.is_file() else {}
     skill_dir = Path(dest_skills_dir) / skill_name
     skill_dir.mkdir(parents=True, exist_ok=True)
+    # The generated folders mirror the source: drop copies from earlier runs so a removed or
+    # now-ineligible file cannot linger in the skill.
+    for sub in GENERATED_SUBDIRS:
+        shutil.rmtree(skill_dir / sub, ignore_errors=True)
     (skill_dir / "SKILL.md").write_text(render_skill_md(skill_name, assets, summary), encoding="utf-8")
     for a in assets:
         if a["kind"] == "agent":
