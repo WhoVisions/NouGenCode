@@ -54,7 +54,8 @@ def sanitize_text(text: str) -> str:
             out = pat.sub(lambda m: m.group(1) + "<redacted>", out)
         else:
             out = pat.sub("<redacted>", out)
-    out = re.sub(r"\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+(?:\.\d+)?\b", "127.0.0.1", out)
+    # Swallow the whole dotted-number run, so odd forms (10.12.99, 10.0.0.7.8) leave no fragment.
+    out = re.sub(r"(?<![\d.])(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2,}(?!\d)", "127.0.0.1", out)
     out = re.sub(r"(?i)[A-Z]:[\\/]+Users[\\/]+[^\\/\s\"']+", "~", out)
     out = re.sub(r"\b(WhoArt|Hyperion|blade|phoebus)\b", "NodeWorker", out)
     # Account emails first, so the local part is not left behind.

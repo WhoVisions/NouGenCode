@@ -20,6 +20,16 @@ def test_private_ips_are_redacted(ip):
     assert ip not in sanitize_text(f"host {ip}")
 
 
+@pytest.mark.parametrize("odd", ["10.12.99", "10.0.0.7.8", "192.168.1.50.9", "172.16.0.5.1.2"])
+def test_odd_private_forms_leave_no_fragment(odd):
+    out = sanitize_text(f"host {odd} end")
+    assert out == "host 127.0.0.1 end"
+
+
+def test_version_like_strings_are_left_alone():
+    assert sanitize_text("Windows 10.0.26300 build") == "Windows 10.0.26300 build"
+
+
 @pytest.mark.parametrize("ip", ["172.32.0.1", "8.8.8.8"])
 def test_public_ips_are_left_alone(ip):
     assert ip in sanitize_text(f"host {ip}")
