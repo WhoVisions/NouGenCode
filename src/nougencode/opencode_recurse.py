@@ -34,6 +34,9 @@ _KEY_PATTERNS = [
 ]
 
 
+_PRIVATE_KEY_MARKER = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+
+
 def resolve_opencode_dir() -> Path | None:
     """Locate the OpenCode config dir: OPENCODE_CONFIG_DIR, then ~/.config/opencode."""
     env_p = os.environ.get("OPENCODE_CONFIG_DIR")
@@ -112,19 +115,31 @@ def discover_opencode_assets(config_dir: Path | None = None) -> list[dict[str, A
     if not base or not base.is_dir():
         return []
     assets: list[dict[str, Any]] = []
-    for p in sorted(base.rglob("*")):
-        if not p.is_file() or any(part in SKIP_NAMES for part in p.parts) or p.suffix.lower() in SKIP_SUFFIXES:
+    base_resolved = base.resolve()
+    # Allowlist, not a recursive scan: only the config dir itself and agents/ one level
+    # down. Nested folders (caches, vendored trees, anything unexpected) are never read.
+    candidates = sorted(p for p in base.iterdir() if p.is_file())
+    agents_dir = base / "agents"
+    if agents_dir.is_dir() and not agents_dir.is_symlink():
+        candidates += sorted(p for p in agents_dir.iterdir() if p.is_file())
+    for p in candidates:
+        if p.name in SKIP_NAMES or p.suffix.lower() in SKIP_SUFFIXES or p.is_symlink():
+            continue
+        try:
+            p.resolve().relative_to(base_resolved)  # never follow a link out of the config dir
+        except ValueError:
             continue
         rel = p.relative_to(base)
-        if p.name == "opencode.json":
+        in_agents = len(rel.parts) == 2
+        if p.name == "opencode.json" and not in_agents:
             kind = "config"
-        elif rel.parts[0] == "agents" and p.suffix == ".md":
+        elif in_agents and p.suffix == ".md":
             kind = "agent"
-        elif p.name == "AGENTS.md":
+        elif p.name == "AGENTS.md" and not in_agents:
             kind = "rules"
-        elif p.suffix == ".py":
+        elif p.suffix == ".py" and not in_agents:
             kind = "script"
-        elif p.suffix == ".Modelfile":
+        elif p.suffix == ".Modelfile" and not in_agents:
             kind = "modelfile"
         else:
             continue
@@ -132,6 +147,8 @@ def discover_opencode_assets(config_dir: Path | None = None) -> list[dict[str, A
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        if _PRIVATE_KEY_MARKER.search(text):
+            continue  # a file carrying a private key block is never ingested, even renamed
         doc = _frontmatter_description(text) if kind == "agent" else ""
         if kind == "script":
             m = re.match(r'^(?:"""|\'\'\')(.*?)(?:"""|\'\'\')', text, re.DOTALL)

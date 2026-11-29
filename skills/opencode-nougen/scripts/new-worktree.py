@@ -73,6 +73,11 @@ def remove(path: str) -> None:
     p = Path(path).resolve()
     if ROOT.resolve() not in p.parents:
         raise SystemExit(f"refusing: {p} is not under {ROOT}")
+    if p.parent != ROOT.resolve():
+        raise SystemExit("refusing: only direct children of the worktree root can be removed")
+    branch = git(p, "branch", "--show-current")
+    if not branch.startswith("opencode/") or not p.name.endswith("-" + branch.split("/", 1)[1]):
+        raise SystemExit("refusing: not a worktree created by this helper (branch/name mismatch)")
     if git(p, "status", "--porcelain"):
         raise SystemExit("refusing: worktree has uncommitted changes")
     common = git(p, "rev-parse", "--git-common-dir")
