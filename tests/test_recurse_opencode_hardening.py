@@ -77,6 +77,26 @@ def test_mcp_summary_drops_credentials_in_urls_and_paths(tmp_path):
     assert "S3cretPw" not in blob and "svc-user" not in blob and "sig=" not in blob and "someone" not in blob
 
 
+@pytest.mark.parametrize("bad", ["../victim", "..", ".", "a/b", "a\\b", "/abs", "", ".hidden", "x y"])
+def test_skill_name_must_be_a_plain_segment(tmp_path, bad):
+    d = tmp_path / "oc"
+    _write(d / "AGENTS.md", "# rules\n")
+    victim = tmp_path / "victim"
+    _write(victim / "agents" / "keep.md", "# precious\n")
+    skills = tmp_path / "skills"
+    skills.mkdir()
+    with pytest.raises(ValueError):
+        recurse_opencode(skills, config_dir=d, skill_name=bad)
+    assert (victim / "agents" / "keep.md").exists()
+
+
+def test_ipv6_endpoints_keep_brackets():
+    cfg_free = {"mcp": {"x": {"type": "remote", "url": "http://[::1]:8080/p?t=secretvalue1"}}}
+    from nougencode.opencode_recurse import _safe_endpoint
+
+    assert _safe_endpoint(cfg_free["mcp"]["x"]["url"]) == "http://[::1]"
+
+
 def test_rerun_removes_copies_the_source_no_longer_has(tmp_path):
     d = tmp_path / "oc"
     _write(d / "agents" / "old.md", "---\ndescription: old\n---\n")

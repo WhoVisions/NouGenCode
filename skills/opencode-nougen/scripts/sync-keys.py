@@ -12,13 +12,17 @@ for name, fn in MAP.items():
         print(name, "MISSING from keymaker; left", fn, "untouched"); continue
     path = os.path.join(d, fn)
     # Owner-only from creation (no window where another local user could read it).
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
         fh.write(v.strip())
     try:
-        os.chmod(path, 0o600)
+        os.chmod(path, 0o600)  # POSIX; mostly ignored on Windows
+    except OSError as exc:
+        print("  warning: chmod failed for", fn, "-", type(exc).__name__, file=sys.stderr)
+    try:
         from nougen_shards.keymaker import _harden_path  # Windows: icacls, current user only
-        _harden_path(path)
-    except Exception:
-        pass  # best effort; the 0o600 create above already applies on POSIX
+        if not _harden_path(path):
+            print("  warning: ACL hardening reported failure for", fn, file=sys.stderr)
+    except Exception as exc:
+        print("  warning: ACL hardening unavailable for", fn, "-", type(exc).__name__, file=sys.stderr)
     print(name, "->", fn, "fp", hashlib.sha256(v.strip().encode()).hexdigest()[:12])

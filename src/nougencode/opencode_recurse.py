@@ -37,12 +37,16 @@ _KEY_PATTERNS = [
 
 _PRIVATE_KEY_MARKER = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 GENERATED_SUBDIRS = ("agents", "scripts", "reference")
+_SKILL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def _safe_endpoint(url: str) -> str:
     """Scheme and host only: user-info, path and query (where credentials hide) are dropped."""
     p = urlparse(url)
-    return f"{p.scheme}://{p.hostname}" if p.hostname else ""
+    if not p.hostname:
+        return ""
+    host = f"[{p.hostname}]" if ":" in p.hostname else p.hostname  # keep IPv6 readable
+    return f"{p.scheme}://{host}"
 
 
 def _safe_exec(command: object) -> str:
@@ -254,7 +258,17 @@ def render_skill_md(skill_name: str, assets: list[dict[str, Any]], summary: dict
 
 def recurse_opencode(dest_skills_dir: Path, config_dir: Path | None = None,
                      skill_name: str = "opencode-nougen") -> Path | None:
-    """Compile an OpenCode config dir into ``<dest_skills_dir>/<skill_name>/``."""
+    """Compile an OpenCode config dir into ``<dest_skills_dir>/<skill_name>/``.
+
+    The ``agents/``, ``scripts/`` and ``reference/`` folders of the skill are rebuilt on every
+    run, so anything hand-placed in them is removed. ``skill_name`` must be a single plain path
+    segment: it is the target of a delete, so traversal names are rejected.
+    """
+    if not _SKILL_NAME_RE.fullmatch(skill_name):
+        raise ValueError(f"unsafe skill_name: {skill_name!r}")
+    dest_root = Path(dest_skills_dir).resolve()
+    if (dest_root / skill_name).resolve().parent != dest_root:
+        raise ValueError(f"skill_name escapes the skills directory: {skill_name!r}")
     base = Path(config_dir) if config_dir else resolve_opencode_dir()
     if not base or not base.is_dir():
         return None
