@@ -119,3 +119,16 @@ class RecurseEngine:
         # Log into Context DB
         self.context_gate.log_event("skill_recursed", f"Recursed {tool_name} -> {skill_slug}", {"tool": tool_name})
         return skill_dir
+
+    def recurse_opencode(self, config_dir: Optional[Path] = None,
+                         skill_name: str = "opencode-nougen") -> Optional[Path]:
+        """Recurse an OpenCode config dir (agents, rules, MCP wiring, scripts) into a skill.
+
+        Secrets are never copied; see ``opencode_recurse`` for the redaction rules.
+        """
+        from .opencode_recurse import recurse_opencode as _recurse_opencode
+
+        skill_dir = _recurse_opencode(self.dest_skills, config_dir=config_dir, skill_name=skill_name)
+        if skill_dir:
+            self.context_gate.log_event("skill_recursed", f"Recursed opencode -> {skill_name}", {"tool": "opencode"})
+        return skill_dir
