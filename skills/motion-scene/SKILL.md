@@ -161,3 +161,19 @@ no per-source duration or pause-between on media-state switch (requested,
 unshipped), positioning not inherited (wrap each source in its own scene
 to keep transforms). Test the exact list + transition on the target OBS
 build before showtime.
+
+## Live routing: OBS Transition Table (Exeldro)
+
+**Transition Table** (obsproject.com/forum/resources/transition-table.1174,
+v0.3.1, 4.71/5, 48 ratings) maps transitions by scene pair: Tools →
+Transition Table, set From scene / To scene (or Any) → transition +
+duration. This is the routing layer native Transition Override lacks
+(override is per-destination only).
+
+NouGen use: title card → presenter gets the Move transition, presenter →
+Eye feed gets a cut, anything → break gets the stinger; multiple Move
+transitions at different durations selected per pair. Edge from reviews:
+stale/deleted transition entries can persist in the table and corrupt
+native overrides (durations collapsing, e.g. 500ms → 50ms, unsavable) —
+audit the table for dead entries after deleting transitions, and export
+the scene collection before first install.
