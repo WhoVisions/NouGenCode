@@ -780,3 +780,58 @@ class TestReplay(unittest.TestCase):
         self.assertIsNone(q.poll(10000))               # still running
         self.assertEqual(q.poll(12600), "started_queued")
         self.assertEqual(q.state_now(12600 + 1800)["phase"], "playing")
+
+from native.segment import (composite, blur_background, feather_matte,
+    temporal_smooth, threshold_matte, spill_suppress, matte_coverage)
+
+class TestSegment(unittest.TestCase):
+    def solid(self, px, w=4, h=4):
+        return [[px]*w for _ in range(h)]
+    def test_composite_endpoints(self):
+        fg = self.solid((200, 0, 0, 255)); bg = self.solid((0, 0, 200, 255))
+        self.assertEqual(composite(fg, bg, self.solid(1.0))[0][0], (200,0,0,255))
+        self.assertEqual(composite(fg, bg, self.solid(0.0))[0][0], (0,0,200,255))
+        self.assertEqual(composite(fg, bg, self.solid(0.5))[0][0], (100,0,100,255))
+        with self.assertRaises(ValueError):
+            composite(fg, bg, [[1.0]])
+    def test_blur_background_keeps_fg(self):
+        fg = self.solid((10, 10, 10, 255))
+        fg[1][1] = (250, 250, 250, 255)
+        matte = self.solid(0.0); matte[1][1] = 1.0
+        out = blur_background(fg, matte, radius=1)
+        self.assertEqual(out[1][1], (250,250,250,255))   # person sharp
+        self.assertGreater(out[0][0][0], 10)             # room blurred in
+    def test_feather_softens_step(self):
+        matte = [[0.0, 0.0, 1.0, 1.0]]
+        soft = feather_matte(matte, radius=1)[0]
+        self.assertGreater(soft[1], 0.0); self.assertLess(soft[1], 1.0)
+        self.assertGreater(soft[2], soft[1])
+        self.assertEqual(feather_matte(matte, 0), matte)
+    def test_temporal_smooth_converges(self):
+        prev = self.solid(0.0); cur = self.solid(1.0)
+        m = prev
+        for _ in range(20):
+            m = temporal_smooth(m, cur, alpha=0.5)
+        self.assertAlmostEqual(m[0][0], 1.0, places=5)
+        self.assertEqual(temporal_smooth(prev, cur, 1.0), cur)
+        self.assertEqual(temporal_smooth(prev, cur, 0.0), prev)
+    def test_threshold_knee_monotonic(self):
+        row = [[i/10 for i in range(11)]]
+        out = threshold_matte(row, lo=0.35, hi=0.65)[0]
+        self.assertEqual(out[0], 0.0); self.assertEqual(out[-1], 1.0)
+        self.assertEqual(out, sorted(out))
+        self.assertAlmostEqual(out[5], 0.5)              # mid-knee
+        with self.assertRaises(ValueError):
+            threshold_matte(row, lo=0.7, hi=0.3)
+    def test_spill_suppress_fringe(self):
+        fg = [[(100, 220, 90, 255)]]                     # green fringe
+        out = spill_suppress(fg, [[0.5]], spill_color=(0,255,0))
+        self.assertLess(out[0][0][1], 220)               # green pulled down
+        self.assertEqual(out[0][0][1], 100)              # capped at max other
+        solid = spill_suppress(fg, [[1.0]], spill_color=(0,255,0))
+        self.assertEqual(solid[0][0][1], 220)            # solid fg untouched
+    def test_matte_coverage(self):
+        cov = matte_coverage([[1.0, 0.0], [0.5, 1.0]])
+        self.assertAlmostEqual(cov["mean"], 0.625)
+        self.assertAlmostEqual(cov["fg_frac"], 0.5)
+        self.assertAlmostEqual(cov["edge_frac"], 0.25)
