@@ -1,0 +1,108 @@
+---
+name: motion-scene
+description: Build and render a deterministic motion-graphics title scene from the Universal Motion-Graphics Scene Template in nougendesign — CONFIG-only retargeting, eight motion instruments, stills + 24fps MP4, verified before delivery. Trigger phrases 'motion scene', 'title scene', 'motion template', 'animated title', 'chapter card', 'stat reveal scene'.
+allowed-tools: Read, Write, Edit, Bash
+version: 1.0
+---
+
+# Motion Scene — Universal Motion-Graphics Template
+
+The template lives in **nougendesign**, not here. This skill is the pointer
+and the operating procedure; do not copy the scene into NouGenCode.
+
+## Where the template lives
+
+Two lane variants exist (Dave picks / mixes — taste-by-selection; neither is
+locked until he says so):
+
+| Variant | Location | Renderer |
+|---|---|---|
+| MotionScene lane | `Who-Visions/nougendesign` PR #35, `designs/motion-scene/` (landscape 1920×1080 + recomposed 9:16 1080×1920) | Playwright + ffmpeg, resumable; set `MOTION_CHROMIUM` if Playwright's pinned build is absent; `out/`, `out_v/`, generated `scene_v.html` gitignored |
+| Mister Who lane | `Who-Visions/nougendesign` PR #37 (draft), `designs/motion-scene-mister-who/` (landscape; proof CONFIG NOUGEN NEWS / EIGHT TROPHIES) | `render.py` drives Chrome over CDP pipe, sequential + resumable (plain `--screenshot` produces nothing on the Muse VM) |
+
+Read the variant's README first. When Dave locks a variant, pin this table
+to the winner and delete the loser row.
+
+## The contract (both variants)
+
+- Single self-contained HTML file, 1920×1080. All motion is a **pure
+  function of t in [0,1]** — scrubbing to the same t shows the same frame.
+- `window.__setProgress(t)` exposed; `?t=0.5` opens at a progress point;
+  `?clean` hides scrub UI.
+- **One CONFIG object** at the top of the script. Editing CONFIG is the
+  only customization step: kicker, title, subline, chips, five-color
+  palette (bg / accent / accent2 / hot / ink / dim), fonts, durationMs,
+  particleCount.
+- Self-hosted or system fonts only — **no CDN at render time**. Display
+  type is wide-tracked solid ink with a bloom stack; gradient-clip text
+  renders blurry, avoid it. (Proof renders substituted Noto Sans / Noto
+  Sans Mono for Unbounded / Chakra Petch / JetBrains Mono where those
+  faces are not installed — CONFIG.fonts stays swappable.)
+
+## Eight instruments (all in one scene, labeled in mono HUD chips)
+
+1. **Text Animator** — per-character stagger, damped-spring overshoot +
+   inertial bounce, range-selector style. Never whole-line fades.
+2. **Trim Paths** — SVG stroke draw-on via stroke-dashoffset (ring,
+   geometric mark, HUD lines).
+3. **Repeater** — procedural copies from one path (12-copy radial burst,
+   360/12), looping pulses.
+4. **Track Matte** — stationary clip window; subline travels underneath,
+   revealed by the window, not by fading.
+5. **Physical Bloom** — layered blur stack, opacity quarters as radius
+   doubles (inverse-square). A single flat glow is banned.
+6. **Expressions** — wiggle, loop-pulse, spring, inertia as pure functions
+   of t. No `Math.random()` in the render path; seed everything.
+7. **Adjustment Pass** — seeded canvas grain + chromatic split +
+   scanlines/vignette. No SVG turbulence filters (raster-expensive).
+8. **Graph Easing** — named tokens (ease-out-expo, back-out, spring)
+   reused everywhere. Linear motion banned. Staggered secondary motion;
+   nothing static (particles drift, rings counter-rotate, scan sweep).
+
+Material: frosted glass panel (backdrop blur + saturation, specular top
+edge, corner brackets with accent bloom) over a volumetric light field;
+perspective floor grid + glowing horizon; counter-rotating tick-marked
+orbital rings; depth particles (far = faint/blurred); living chrome (top
+status bar, side rails with t-counting mono readouts, bottom tick strip,
+corner brackets); mixed type scales, **left-anchored**, never centered
+poster type; entrances assemble from depth (translate + scale + slight
+rotateY, overshoot easing).
+
+## Retargeting = CONFIG swap only
+
+Product launch, event title, stream overlay, chapter card, stat reveal
+(counting percentages), hierarchy diagram (nodes + light-wires), quote
+card (word-by-word bloom + waveform). Instruments and material stay;
+only CONFIG changes. NouGen house locks when Dave's brand is the subject:
+purple grade field, signal green `#39FF14` as the sparing `hot`, receipts
+on screen (chips carry the verified facts).
+
+## Rendering
+
+Sequential headless renderer, one page at a time: stills at
+t = 0.35 / 0.65 / 0.9 (mid-motion, so a still shows the animation), then a
+24fps frame sequence for the full duration via `__setProgress(t)`,
+assembled to H.264 yuv420p MP4 with ffmpeg. Renderer must be resumable
+(skip existing frames, generous timeouts, retry on failure). Wait for
+fonts before every screenshot and verify the intended families actually
+loaded (`document.fonts.check`). Report JS errors per render; **zero is
+the bar**. Generated stills/frames/MP4 are output, not source — do not
+commit them.
+
+## Verification before delivery (non-skippable)
+
+1. **View the stills yourself.** Modern projected interface, or flat and
+   dated? Fix flatness with material and motion, not more text.
+2. **Check every rendered word against CONFIG exactly.** Invented text,
+   numbers, or names are defects. (Instrument labels + t readouts are the
+   only allowed extra text.)
+3. **ffprobe the MP4:** resolution, fps, frame count, duration, codec
+   (expect 1920×1080, 24fps, yuv420p; 6s = 144 frames).
+4. Determinism spot-check: re-render a still, byte-identical.
+
+## Why it works
+
+Professional motion quality is graph-editor easing, stagger, secondary
+motion, hierarchy, and finishing — not the tool. This template encodes
+those five as reusable instruments, so any subject plugged into CONFIG
+comes out designed rather than generated.
