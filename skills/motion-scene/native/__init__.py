@@ -12,5 +12,10 @@ from .adjustment import (purple_grade, chromatic_split, scanlines, vignette,
 from .document import Document, points_to_pixels
 from .encode import EncodeProfile, validate, ffmpeg_args, streaming_profile
 from .scene import Config, frame_state
+from .motion import LayoutItem, ItemState, shared_element_transition, \
+    bezier_path, MotionTrack
+from .markdown import render_html, render_block, content_hash, changed, \
+    MarkdownSource, HOUSE_CSS
+from .stinger import Stinger, TRACK_MATTE_MODES
 
 __all__ = [n for n in dir() if not n.startswith("_")]

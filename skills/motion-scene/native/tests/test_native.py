@@ -237,3 +237,111 @@ class TestTransitionMatrix(unittest.TestCase):
         self.assertEqual(t.resolve("Title","Main"), ("move",600))
         t.fill_all(self.SCENES, "cut", 0, overwrite=True)
         self.assertEqual(t.resolve("Title","Main"), ("cut",0))
+
+from native.motion import LayoutItem, shared_element_transition, bezier_path, MotionTrack
+class TestMotion(unittest.TestCase):
+    def test_shared_midpoint(self):
+        prev = [LayoutItem("card", 0, 0, 100, 50)]
+        nxt = [LayoutItem("card", 200, 100, 300, 150)]
+        s = shared_element_transition(prev, nxt, 0.5,
+                                      easing_x=lambda t: t, easing_y=lambda t: t)[0]
+        self.assertEqual(s.mode, "shared")
+        self.assertEqual((s.x, s.y, s.w, s.h), (100, 50, 200, 100))
+    def test_per_axis_easing_curves_path(self):
+        prev = [LayoutItem("a", 0, 0, 10, 10)]
+        nxt = [LayoutItem("a", 100, 100, 10, 10)]
+        s = shared_element_transition(prev, nxt, 0.5,
+                                      easing_x="ease-out-expo",
+                                      easing_y=lambda t: t * t)[0]
+        self.assertGreater(s.x, 90); self.assertAlmostEqual(s.y, 25)
+    def test_exit_zooms_out_enter_zooms_in(self):
+        prev = [LayoutItem("old", 0, 0, 100, 100)]
+        nxt = [LayoutItem("new", 0, 0, 100, 100)]
+        early = {s.name: s for s in shared_element_transition(prev, nxt, 0.25)}
+        late = {s.name: s for s in shared_element_transition(prev, nxt, 0.75)}
+        self.assertEqual(early["old"].mode, "exit")
+        self.assertEqual(early["new"].mode, "enter")
+        self.assertLess(late["old"].scale, early["old"].scale)
+        self.assertGreater(late["new"].scale, early["new"].scale)
+        self.assertLess(late["old"].opacity, early["old"].opacity)
+    def test_bezier_endpoints(self):
+        p = [(0, 0), (0, 100), (100, 100), (100, 0)]
+        self.assertEqual(bezier_path(*p, 0), (0, 0))
+        self.assertEqual(bezier_path(*p, 1), (100, 0))
+        self.assertAlmostEqual(bezier_path(*p, 0.5)[1], 75)
+    def test_track_round_trip_returns(self):
+        tr = MotionTrack(LayoutItem("bug", 0, 0, 50, 50),
+                         LayoutItem("bug", 400, 200, 100, 100),
+                         duration=2.0, mode="round-trip")
+        mid = tr.state_at(2.0); end = tr.state_at(4.0)
+        self.assertAlmostEqual(mid["x"], 400); self.assertAlmostEqual(mid["w"], 100)
+        self.assertAlmostEqual(end["x"], 0); self.assertAlmostEqual(end["y"], 0)
+        self.assertTrue(end["finished"])
+    def test_track_trigger_backward(self):
+        tr = MotionTrack(LayoutItem("bug", 0, 0, 50, 50),
+                         LayoutItem("bug", 400, 0, 50, 50), duration=1.0)
+        ev = tr.trigger("scene-switch", now=10.0, direction="backward")
+        self.assertEqual(ev[0]["event"], "motion-started")
+        self.assertAlmostEqual(tr.state_at(10.0)["x"], 400)
+        self.assertAlmostEqual(tr.state_at(11.0)["x"], 0)
+
+from native.markdown import render_html, render_block, content_hash, changed, MarkdownSource
+class TestMarkdown(unittest.TestCase):
+    def test_heading_and_inline(self):
+        h = render_html("# Title\n\nSome **bold** and *italic* and [link](https://x.test) and `code`.")
+        self.assertIn("<h1>Title</h1>", h)
+        self.assertIn("<strong>bold</strong>", h)
+        self.assertIn("<em>italic</em>", h)
+        self.assertIn('<a href="https://x.test">link</a>', h)
+        self.assertIn("<code>code</code>", h)
+    def test_checkbox(self):
+        h = render_html("- [ ] todo\n- [x] done")
+        self.assertIn('class="task"', h)
+        self.assertIn('class="task done"', h)
+        self.assertIn("✓", h)
+    def test_escaping(self):
+        h = render_html("a <script>alert(1)</script> b")
+        self.assertNotIn("<script>", h)
+        self.assertIn("&lt;script&gt;", h)
+    def test_code_block_not_parsed(self):
+        h = render_html("```\n# not a heading **not bold**\n```")
+        self.assertIn("<pre><code># not a heading **not bold**</code></pre>", h)
+        self.assertNotIn("<h1>", h)
+    def test_lists_quote_hr(self):
+        h = render_html("1. one\n2. two\n\n> quoted\n\n---")
+        self.assertIn("<ol><li>one</li><li>two</li></ol>", h)
+        self.assertIn("<blockquote>quoted</blockquote>", h)
+        self.assertIn("<hr>", h)
+    def test_hash_change_and_source(self):
+        self.assertFalse(changed("# a", content_hash("# a")))
+        self.assertTrue(changed("# b", content_hash("# a")))
+        src = MarkdownSource()
+        html1, c1 = src.update("# a"); html2, c2 = src.update("# a")
+        self.assertTrue(c1); self.assertFalse(c2); self.assertEqual(html1, html2)
+        self.assertIn("#39FF14", render_block("# a"))
+
+from native.stinger import Stinger
+class TestStinger(unittest.TestCase):
+    def test_swap_boundary(self):
+        s = Stinger(duration_ms=800, transition_point=0.4)
+        self.assertEqual(s.visible_scene(0.39), "from")
+        self.assertEqual(s.visible_scene(0.4), "to")
+        self.assertEqual(s.visible_scene(1), "to")
+        self.assertAlmostEqual(s.swap_ms, 320)
+    def test_event_order_times(self):
+        ev = Stinger(duration_ms=1000, transition_point=0.5).events()
+        self.assertEqual([e["event"] for e in ev],
+                         ["transitionStart", "sceneSwap", "transitionStop"])
+        self.assertEqual([e["at_ms"] for e in ev], [0.0, 500.0, 1000.0])
+    def test_snippet_hooks(self):
+        js = Stinger(duration_ms=1200).js_snippet()
+        self.assertIn("transitionStart", js)
+        self.assertIn("transitionStop", js)
+        self.assertIn("window.__setProgress", js)
+        self.assertIn("1200", js)
+    def test_validation(self):
+        for bad in (0, 1, -0.5, 1.5):
+            with self.assertRaises(ValueError):
+                Stinger(transition_point=bad)
+        with self.assertRaises(ValueError):
+            Stinger(track_matte="bogus")

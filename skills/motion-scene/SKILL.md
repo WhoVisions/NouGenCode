@@ -1,6 +1,6 @@
 ---
 name: motion-scene
-description: Native motion engine + deterministic title scene. Reverse-engineered invariants as dependency-free Python (easing, 3D transform/corner-pin, audio reaction, source switching, transition routing, countdown, dynamic delay, adjustment pass, document sequencing, encoder profiles) plus CONFIG-driven frame_state. Trigger phrases 'motion scene', 'title scene', 'motion template', 'animated title', 'chapter card', 'stat reveal', 'PNGTuber', 'countdown scene', 'slow-mo replay'.
+description: Native motion engine + deterministic title scene. Reverse-engineered invariants as dependency-free Python (easing, 3D transform/corner-pin, audio reaction, source switching, transition routing, countdown, dynamic delay, adjustment pass, document sequencing, encoder profiles, shared-element motion, markdown source, HTML stinger) plus CONFIG-driven frame_state. Trigger phrases 'motion scene', 'title scene', 'motion template', 'animated title', 'chapter card', 'stat reveal', 'PNGTuber', 'countdown scene', 'slow-mo replay'.
 allowed-tools: Read, Write, Edit, Bash
 version: 2.0
 ---
@@ -46,8 +46,12 @@ rings, depth particles: the surface renders what the state says.
 | Grade/bloom/scanlines/vignette | `adjustment` | `purple_grade`, `bloom_stack`, `chromatic_split` on RGBA rows |
 | Document pages on screen | `document` | `Document(pages,dpi=150).next()`, `.pixel_size` |
 | Encode profile -> ffmpeg argv | `encode` | `ffmpeg_args(streaming_profile(),in,out)`; yuv420p house, CBR+2s GOP live, ProRes=mov+422p10 |
+| Shared-element scene move | `motion` | `shared_element_transition(prev,next,t,easing_x,easing_y)`; exit zoom-out, enter zoom-in |
+| Animate item along a path | `motion` | `MotionTrack(start,dest,control_points,duration,mode).trigger/state_at` |
+| Markdown block on screen | `markdown` | `render_block(md)` house theme; `MarkdownSource.update` re-renders on hash change |
+| HTML scene as stinger | `stinger` | `Stinger(duration_ms,transition_point,track_matte).events/js_snippet` drives `__setProgress` |
 
-Full map + examples: `native/README.md`. Tests: 39, stdlib unittest:
+Full map + examples: `native/README.md`. Tests: 55, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
@@ -66,5 +70,5 @@ Invariants reversed 2026-12-14 from Dave's donor set: Universal
 Motion-Graphics Scene Template; Exeldro 3D Effect, Source Switcher,
 Transition Table, Dynamic Delay, obs-shaderfilter; scaled Image
 Reaction; Ashmanix Countdown Timer; StreamFX/FreeFX transform + FFmpeg
-Encoders; obs-ghostscript. Donors are sources of invariants, not
+Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition. Donors are sources of invariants, not
 dependencies.
