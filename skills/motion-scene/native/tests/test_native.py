@@ -215,3 +215,25 @@ class TestScaleToSound(unittest.TestCase):
         s = ScaleToSound(inverse=True)
         self.assertAlmostEqual(s.update(0.0, 0.01)[0], 1.25, places=2)
         self.assertLess(s.update(1.0, 0.5)[0], 1.05)
+
+class TestTransitionMatrix(unittest.TestCase):
+    SCENES = ["Title", "Main", "Eye", "Break"]
+    def test_matrix_and_completeness(self):
+        t = TransitionTable(); t.set("Title", "Main", "move", 600)
+        m = t.matrix(self.SCENES)
+        self.assertEqual(len(m), 12)
+        self.assertEqual(m[("Title","Main")], ("move",600))
+        self.assertIsNone(m[("Main","Title")])
+        c = t.completeness(self.SCENES)
+        self.assertEqual((c["pairs"], c["set"], len(c["unset"])), (12, 1, 11))
+    def test_bulk_fill(self):
+        t = TransitionTable()
+        t.fill_row("Title", self.SCENES, "move", 600)
+        t.fill_column("Break", self.SCENES, "stinger", 900)
+        self.assertEqual(t.resolve("Title","Eye"), ("move",600))
+        self.assertEqual(t.resolve("Main","Break"), ("stinger",900))
+        t.fill_all(self.SCENES, "fade", 300)          # fills only unset
+        self.assertEqual(t.completeness(self.SCENES)["set"], 12)
+        self.assertEqual(t.resolve("Title","Main"), ("move",600))
+        t.fill_all(self.SCENES, "cut", 0, overwrite=True)
+        self.assertEqual(t.resolve("Title","Main"), ("cut",0))

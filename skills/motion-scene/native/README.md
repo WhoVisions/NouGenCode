@@ -39,4 +39,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 37 tests.
+`python3 -m unittest discover -s native/tests -t .` — 39 tests.
