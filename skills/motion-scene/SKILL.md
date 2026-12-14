@@ -47,7 +47,7 @@ rings, depth particles: the surface renders what the state says.
 | Document pages on screen | `document` | `Document(pages,dpi=150).next()`, `.pixel_size` |
 | Encode profile -> ffmpeg argv | `encode` | `ffmpeg_args(streaming_profile(),in,out)`; yuv420p house, CBR+2s GOP live, ProRes=mov+422p10 |
 
-Full map + examples: `native/README.md`. Tests: 34, stdlib unittest:
+Full map + examples: `native/README.md`. Tests: 37, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces

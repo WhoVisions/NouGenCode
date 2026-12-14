@@ -196,3 +196,22 @@ class TestScene(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+from native.reaction import ScaleToSound
+class TestScaleToSound(unittest.TestCase):
+    def test_envelope_rises_fast_falls_slow(self):
+        s = ScaleToSound()
+        up = s.update(1.0, 0.05)[0]
+        self.assertGreater(up, 1.2)
+        down = s.update(0.0, 0.05)[0]
+        self.assertGreater(down, 1.15)   # release holds most of the bounce
+        self.assertLess(down, up)
+    def test_clamp_floor_axis(self):
+        s = ScaleToSound(max_scale=1.1, axis="y")
+        self.assertEqual(s.update(0.01, 0.1), (1.0, 1.0))  # below floor
+        x, y = s.update(5.0, 1.0)
+        self.assertEqual(x, 1.0); self.assertLessEqual(y, 1.1)
+    def test_inverse(self):
+        s = ScaleToSound(inverse=True)
+        self.assertAlmostEqual(s.update(0.0, 0.01)[0], 1.25, places=2)
+        self.assertLess(s.update(1.0, 0.5)[0], 1.05)

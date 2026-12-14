@@ -11,7 +11,7 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 | Motion template | CONFIG -> frame state at t, 8 instruments | `scene.py` | `frame_state(Config(), t)` |
 | Graph editor | named easing tokens, stagger, spring, inertia | `easing.py` | `ease(name,t)`, `spring(t)`, `stagger(i,n,t)` |
 | 3D Effect / StreamFX transform | perspective/ortho/shear quad, corner-pin inverse | `transform3d.py` | `project_quad(...)`, `corner_pin_uv(pt,quad)` |
-| Image Reaction | level -> frame, threshold+hysteresis+hold | `reaction.py` | `Reaction(thresholds).update(level,now)` |
+| Image Reaction | level -> frame + scale envelope | `reaction.py` | `Reaction.update`, `ScaleToSound.update(level,dt)` |
 | Source Switcher | rotation by time/hotkey/media-ended/random, fallback | `switcher.py` | `Switcher(...).tick/hotkey/media_ended()` |
 | Transition Table | scene-pair routing, priority, dead-entry audit | `transitions.py` | `TransitionTable.resolve/audit` |
 | Ashmanix Countdown | period/datetime, zero event once, scene switch | `countdown.py` | `Countdown(...).tick/display` |
@@ -39,4 +39,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 34 tests.
+`python3 -m unittest discover -s native/tests -t .` — 37 tests.

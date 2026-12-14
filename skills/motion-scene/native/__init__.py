@@ -2,7 +2,7 @@
 implemented as pure functions / deterministic state machines."""
 from .easing import ease, spring, inertia, stagger, TOKENS
 from .transform3d import project_quad, corner_pin_uv, bilinear_point
-from .reaction import Reaction, rms, peak
+from .reaction import Reaction, ScaleToSound, rms, peak
 from .switcher import Switcher
 from .transitions import TransitionTable, ANY
 from .countdown import Countdown
