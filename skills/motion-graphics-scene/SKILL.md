@@ -1,12 +1,11 @@
 # Motion-Graphics Scene Template
 
-Dave's universal build prompt, filed 2026-12-14. Canonical template lives in
-**Who-Visions/nougendesign** at `designs/motion-scene/` (landscape `scene.html`,
-9:16 via `make_vertical.py`, resumable `render.py` / `render_v.py`; merged in
-nougendesign PR #35). The Dav1d white/cyan variant is `scene-dav1d.html` in the
-same folder (nougendesign PR #38). This skill is the playbook; the template
-folder is the instrument. Do not copy the template into this repo — point at
-nougendesign so there is one source of truth.
+Dave's universal build prompt, filed 2026-12-14 with a working implementation.
+Canonical implementation: `~/workspace/motion-template/` (`scene.html`, `render.mjs`,
+self-hosted `fonts/`, demo renders). Deliverables of the demo build:
+`~/workspace/your_files/motion-template/`. Cross-reference: the motion-graphics
+library in `ai-video-editing` — this skill is the deterministic scene instrument
+that library's templates should be built with.
 
 ## The contract
 
@@ -140,3 +139,72 @@ plus 144 frames → `nougen-motion-template.mp4` (1920×1080, 24fps, 6.0s,
 H.264 yuv420p, ffprobe-verified), zero JS errors, all three font families
 verified loaded. Subline matte clipping and right-rail/instrument-chip
 overlap were caught on the stills and fixed before the frame render.
+
+## Live counterpart: OBS Stroke Glow Shadow
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/stroke-glow-shadow.1800/
+(FiniteSingularity; OBS 28/29/30, Windows/macOS/Linux). Stroke, glow, and drop
+shadow around any masked source — chroma-keyed facecam to native text — inner
+or outer, solid color or another source as fill, as inline filters or separate
+sources. This is the live-stream version of this template's Physical Bloom and
+corner-bracket stroke language: cyan outer glow + white stroke on the facecam
+matches the Dav1d variant palette, and the sticker-offset stroke is the
+facecam treatment to reach for in OBS scenes. Glow blur types: Triangular
+(tighter, accurate) vs Dual Kawase (efficient, diffuse) — Kawase for live
+perf, Triangular for recorded polish.
+
+## Live counterpart: OBS 3D Effect
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/3d-effect.1692/
+(exeldro; ~4.83/5). Filter that rotates a source around three axes, moves it
+on three axes, scales on two, perspective or orthographic mode with FOV —
+the live version of this template's assemble-from-depth entrance (translate +
+scale + rotateY) and perspective floor. It is static by itself; animate it
+with the Move Value filter (e.g. Rotation Y + scale keyframed with easing)
+for panel swing-ins. Pairing for the Dav1d look in OBS: 3D Effect slight
+Rotation Y on the overlay/panel + Stroke Glow Shadow cyan outer glow and
+white stroke on the facecam = the projected-interface scene, live. Caveats
+from the forum: no anti-aliasing/supersampling yet (edges can alias at
+steep angles), corner-pin fitting is not its job (use a corner-pin shader),
+and filter order matters — put it late in the chain.
+
+## Live counterpart: OBS Image Reaction
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/image-reaction.1342/
+(v1.4; ~4.8/5). A source, not a filter: two images, swaps between them by
+audio volume — the PNGTuber mechanism. For Dav1d: idle hero frame / talking
+hero frame reacting to voice, layered with Stroke Glow Shadow (cyan glow,
+white stroke) and 3D Effect (slight Rotation Y) for a reactive Dav1d overlay
+that matches the motion-scene palette. Caveat: a Nov 2026 review reports it
+broke on OBS 33.0.1 — check OBS version before building a scene on it.
+
+## Live counterpart: OBS Source Switcher
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/source-switcher.941/
+(~4.08/5). A source that switches between a list of sources on hotkeys, time,
+or media state (e.g. advance when a clip ends). Use with this template:
+rotate title-card variants / B-roll / overlay states on a timer or hotkey,
+or chain the 6s motion scene into the next source on media-ended. Caveats
+from reviews: a bit buggy, fade transitions can misbehave on short clips,
+source names are typed exactly (no picker).
+
+## Dav1d reactive frames (2026-12-14)
+
+Idle + talking bust frames generated for Image Reaction: hero alone, long
+dreadlocks, goatee, glowing cyan eyes, white/black armor with cyan trim,
+green-screen originals keyed to transparent PNGs
+(`dav1d-idle.png` / `dav1d-talking.png`, deliverables in
+`~/workspace/your_files/motion-template/`). Same pose/armor across both so
+the swap is clean; mouth closed vs open mid-speech.
+
+## Live counterpart: OBS Transition Table
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/transition-table.1174/
+(exeldro, v0.3.1, ~4.71/5). Tools-menu table assigning a transition +
+duration per from-scene/to-scene pair (Any allowed), overriding the global
+transition. The choreography layer for the stack: Intro -> Gameplay uses the
+motion scene as a stinger, Gameplay -> BRB a slow fade, Any -> Dav1d cam a
+Move transition, each pair its own timing. Caveat from reviews: one report
+of it breaking existing Transition Overrides (durations reset, stale deleted
+transition lingering in the list) — back up the scene collection before
+installing.
