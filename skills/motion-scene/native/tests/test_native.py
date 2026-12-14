@@ -1035,3 +1035,81 @@ class TestLoudness(unittest.TestCase):
         self.assertAlmostEqual(m["integrated_lufs"], -9.02, delta=0.5)
         self.assertAlmostEqual(m["gain_to_target_db"], -4.98, delta=0.5)
         self.assertEqual(m["target_lufs"], -14.0)
+
+from native.editing import (Clip, shot_sequence, beat_grid, find_dips,
+    snap_cuts, Chapter, chapter_plan, grade_preset, GRADE_PRESETS,
+    capture_checklist, sound_layer)
+
+class TestEditing(unittest.TestCase):
+    def test_shot_sequence_equal_lengths(self):
+        clips = [Clip("a", 2.0, "pour"), Clip("b", 1.0, "pour"),
+                 Clip("c", 3.0, "pour")]
+        seq = shot_sequence(clips)
+        self.assertEqual(seq["cut_len"], 1.0)  # shortest wins
+        for _, s, e in seq["trims"]:
+            self.assertAlmostEqual(e - s, 1.0)
+        self.assertEqual(seq["trims"][0], ("a", 0.5, 1.5))  # center
+        self.assertEqual(seq["total"], 3.0)
+        self.assertEqual(seq["cuts"], [1.0, 2.0])
+        self.assertTrue(seq["one_action"])
+        seq2 = shot_sequence(clips, target_len=0.5, anchor="tail")
+        self.assertEqual(seq2["trims"][2], ("c", 2.5, 3.0))
+        self.assertFalse(shot_sequence(
+            [Clip("a", 1, "x"), Clip("b", 1, "y")])["one_action"])
+    def test_beat_grid_spacing(self):
+        beats = beat_grid(120, 2.0)
+        self.assertEqual(beats, [0.0, 0.5, 1.0, 1.5, 2.0])  # 60/120
+        self.assertEqual(beat_grid(60, 2.0, offset=0.25),
+                         [0.25, 1.25])
+        self.assertEqual(len(beat_grid(120, 1.0, subdivision=2)), 5)
+    def test_find_dips_synthetic(self):
+        energy = [1.0]*5 + [0.1] + [1.0]*5 + [0.9] + [1.0]*5
+        dips = find_dips(energy, window=3, threshold=0.5,
+                         sample_period=0.5)
+        self.assertEqual(dips, [2.5])  # deep dip only, shallow ignored
+        self.assertEqual(find_dips([1.0]*10), [])
+    def test_snap_cuts_tolerance_only(self):
+        out = snap_cuts([0.48, 0.9], beat_grid(120, 2.0), tolerance=0.15)
+        self.assertEqual(out[0], (0.48, 0.5, True))
+        self.assertEqual(out[1], (0.9, 1.0, True))
+        far = snap_cuts([0.75], beat_grid(120, 2.0), tolerance=0.1)
+        self.assertEqual(far[0], (0.75, 0.75, False))
+    def test_chapter_validation_and_allocation(self):
+        good = [Chapter(f"ch{i}", songs=["s1", "s2"],
+                        sequence=["shot"], weight=w)
+                for i, w in enumerate((1, 2, 1))]
+        plan = chapter_plan(good, total_runtime=240)
+        self.assertTrue(plan["valid"], plan["errors"])
+        self.assertEqual([c["runtime"] for c in plan["chapters"]],
+                         [60.0, 120.0, 60.0])
+        self.assertEqual(plan["chapters"][2]["start"], 180.0)
+        self.assertEqual(plan["song_count"], 6)
+        bad = chapter_plan([Chapter("only", songs=["one"], sequence=[])])
+        self.assertFalse(bad["valid"])
+        self.assertEqual(len(bad["errors"]), 3)
+    def test_grade_preset_changes_pixel(self):
+        px = (100, 110, 130, 255)
+        for name in GRADE_PRESETS:
+            lut = grade_preset(name)
+            if name == "none":
+                self.assertEqual(lut.apply_pixel(px), px)
+            else:
+                self.assertNotEqual(lut.apply_pixel(px), px)
+        lut = grade_preset("nougen-purple")
+        self.assertEqual(lut.apply_pixel(px, intensity=0.0), px)
+        with self.assertRaises(ValueError):
+            grade_preset("bogus")
+    def test_checklist_and_sound_layer(self):
+        full = capture_checklist({"light": 1, "practicals": 1,
+            "color_objects": 1, "framing": 1, "music_first": 1})
+        self.assertEqual(full["score"], 1.0); self.assertTrue(full["ready"])
+        part = capture_checklist({"light": 1})
+        self.assertAlmostEqual(part["score"], 0.3)
+        self.assertEqual(part["next"], "practicals")
+        events = sound_layer([1.0, 2.0], total=3.0,
+                             chapter_starts=[0.0, 2.0])
+        kinds = [e["kind"] for e in events]
+        self.assertEqual(kinds.count("whoosh"), 2)
+        self.assertEqual(kinds.count("impact"), 2)
+        self.assertEqual(kinds.count("riser"), 1)  # none into t=0
+        self.assertIn("ambience", kinds)

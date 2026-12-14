@@ -37,6 +37,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 
 | Loudness Dock | EBU R128 meter: K-weighted momentary/short-term/gated integrated LUFS, LRA percentiles, true-peak 4x interp, gain-to-target (-14 YouTube), normalize with ceiling | `loudness.py` | `measure(samples)`, `integrated(samples)`, `normalize(samples,target=-14)` |
 
+| SIMPLE Editing (YouTube pdLEHfkwgV8) | shot-sequence hook (equal cuts, one action), music-first BPM grid + dip scene-changes + cut snapping, 3-chapter plan (2-3 songs each), one-click grade LUT presets, capture checklist, sound-design layer | `editing.py` | `shot_sequence(clips)`, `beat_grid(bpm,dur)`, `find_dips(energy)`, `chapter_plan(chapters)`, `grade_preset('cinematic')`, `capture_checklist(flags)`, `sound_layer(cuts)` |
+
 ## Usage
 
 ```python
@@ -56,4 +58,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 119 tests.
+`python3 -m unittest discover -s native/tests -t .` — 126 tests.

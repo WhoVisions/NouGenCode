@@ -61,7 +61,9 @@ rings, depth particles: the surface renders what the state says.
 | Loudness meter / normalize | `loudness` | `measure(samples)` integrated/momentary/short-term LUFS + LRA + true peak; `normalize(samples,target=-14)` YouTube target, ceiling-capped |
 | Scene/source over LAN | `teleport` | `StreamDescriptor` + `encode_announce`; `pack_packet(seq,pts,payload)`; `Receiver(playout_delay_ms)` reorders, drops late/dup, counts loss; `bandwidth_mbps/headroom` before sending |
 
-Full map + examples: `native/README.md`. Tests: 119, stdlib unittest:
+| Simple cinematic edit plan | `editing` | `shot_sequence(clips)` equal cuts one action = hook; `beat_grid(bpm,dur)`+`find_dips(energy)`+`snap_cuts` music-first; `chapter_plan` 3 chapters 2-3 songs; `grade_preset('cinematic'|'nougen-purple')` one-click LUT; `capture_checklist(flags)`; `sound_layer(cuts)` whoosh/riser/impact |
+
+Full map + examples: `native/README.md`. Tests: 126, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
@@ -80,5 +82,5 @@ Invariants reversed 2026-12-14 from Dave's donor set: Universal
 Motion-Graphics Scene Template; Exeldro 3D Effect, Source Switcher,
 Transition Table, Dynamic Delay, obs-shaderfilter; scaled Image
 Reaction; Ashmanix Countdown Timer; StreamFX/FreeFX transform + FFmpeg
-Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition; Instant Replay; Virtual Background by AISegment; Free LUTs; Streamlabs; Loudness Dock. Donors are sources of invariants, not
+Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition; Instant Replay; Virtual Background by AISegment; Free LUTs; Streamlabs; Loudness Dock; The Power of SIMPLE Editing (YouTube pdLEHfkwgV8). Donors are sources of invariants, not
 dependencies.

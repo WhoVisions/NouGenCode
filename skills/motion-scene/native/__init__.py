@@ -42,4 +42,9 @@ from .loudness import (integrated, momentary, short_term, loudness_range,
                        true_peak, true_peak_dbtp, gain_to_target,
                        normalize, measure, YOUTUBE_TARGET_LUFS)
 
+from .editing import (Clip, shot_sequence, beat_grid, find_dips,
+                      snap_cuts, Chapter, chapter_plan, grade_preset,
+                      GRADE_PRESETS, capture_checklist, CAPTURE_ITEMS,
+                      sound_layer, SOUND_KINDS)
+
 __all__ = [n for n in dir() if not n.startswith("_")]
