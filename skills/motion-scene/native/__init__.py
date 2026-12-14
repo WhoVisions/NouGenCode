@@ -76,3 +76,4 @@ from .multisource import MultiSourceEffect, ShaderSpec, BLEND_MODES, BUILTIN_EFF
 from .zoom import ZoomFollow
 from .aiedit import (classify, sources_needed, GraphicTemplate, MotionLibrary, Segment, vad_segments, filter_mistakes, arrange, StyleAnchor, AutomateLoop, compute_route)
 from .editors import Editor, EDITORS, BONUS, pick as pick_editor, compare as compare_editors
+from .workflow import EditWorkflow, Beat, rough_cut_check, curate_sounds, render_path, variants
