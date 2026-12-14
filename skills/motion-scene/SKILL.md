@@ -210,3 +210,18 @@ delayed** (not a stream-delay/profanity tool; that is a different project,
 obsdelay.com), and the buffer is uncompressed frames — reviews report
 ~4.5GB RAM for 5s and crashes above ~10s delay. Keep buffers short,
 budget RAM, test on the target build.
+
+## Avoid building on: FreeFX (StreamFX fork)
+
+**FreeFX** (obsproject.com/forum/resources/freefx-streamfx-fork.1754,
+0.12.0b299, 3.86/5) is a binaries-only fork of StreamFX (blur, 3D
+Transform incl. corner pin, dynamic mask, SDF glow/outline, source
+mirror, shaders, encoders). Verdict 2026-12-14: **do not build the stack
+on it** — reviews since Aug 2024 report it abandoned and broken on
+OBS 30.2.2+, still broken Mar 2026. Upstream StreamFX itself is now
+supporter-gated (current builds target OBS 33). The maintained
+single-purpose plugins above cover the same ground: 3D Effect for 3D
+tilt, obs-shaderfilter corner-pin for exact quads, Composite Blur for
+blur, Stroke Glow Shadow for SDF, Source Clone for mirroring, Move for
+animated transitions. FreeFX only as a legacy-scene rescue on a pinned
+old OBS, never on the show machine.
