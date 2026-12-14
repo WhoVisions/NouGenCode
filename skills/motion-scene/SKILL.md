@@ -143,3 +143,21 @@ XY offset — both requested in reviews, unshipped). Caution: OBS 33.0/33.0.1
 broke v1.4 (gs_image_file_tick_func); v1.4.1 landed in the Nov 2026 update
 wave — verify it loads on the target OBS build before showtime, and
 install Windows builds to `C:\ProgramData\obs-studio\plugins\`.
+
+## Live rotation: OBS Source Switcher (Exeldro)
+
+**Source Switcher** (obsproject.com/forum/resources/source-switcher.941,
+v0.4.4, 4.08/5) is a source that cycles a named list of sources on
+conditions: time interval, hotkey (incl. per-source), media state
+(ended/not playing → next/random/none), with transitions between.
+Canonical uses: rotate cameras every N seconds, random meme on hotkey,
+fall back to an error image when a stream stops.
+
+NouGen use: rotate Eye camera feeds or city views in a corner box;
+sequence pre-rendered motion-scene cards / news chunks by media-ended;
+hotkey-summon overlays. Edges from reviews: source names typed exact
+(copy-paste, no picker), fade transitions misbehave on very short clips,
+no per-source duration or pause-between on media-state switch (requested,
+unshipped), positioning not inherited (wrap each source in its own scene
+to keep transforms). Test the exact list + transition on the target OBS
+build before showtime.
