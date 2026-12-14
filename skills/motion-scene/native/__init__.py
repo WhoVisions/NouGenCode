@@ -20,5 +20,7 @@ from .stinger import Stinger, TRACK_MATTE_MODES
 from .teleport import (StreamDescriptor, encode_announce, decode_announce,
     pack_packet, unpack_packet, Receiver, bandwidth_mbps,
     raw_bandwidth_mbps, headroom)
+from .draw import (Stroke, Canvas, alpha_at, chaikin, arrowhead, bounds,
+    svg_path, svg_document)
 
 __all__ = [n for n in dir() if not n.startswith("_")]

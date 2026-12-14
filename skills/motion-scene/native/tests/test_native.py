@@ -406,3 +406,75 @@ class TestTeleport(unittest.TestCase):
         self.assertTrue(tight["fits"]); self.assertFalse(tight["comfortable"])
         over = headroom(StreamDescriptor(name="s", bitrate_kbps=2000000), 1000)
         self.assertFalse(over["fits"])
+
+from native.draw import (Stroke, Canvas, alpha_at, chaikin, arrowhead,
+    bounds, svg_path, svg_document)
+
+class TestDraw(unittest.TestCase):
+    def test_chaikin_keeps_endpoints(self):
+        pts = [(0, 0), (10, 20), (30, 5), (40, 40)]
+        out = chaikin(pts, iterations=3)
+        self.assertEqual(out[0], (0.0, 0.0))
+        self.assertEqual(out[-1], (40.0, 40.0))
+        self.assertGreater(len(out), len(pts))
+    def test_arrow_barbs_symmetric(self):
+        tip, tail = (100.0, 50.0), (0.0, 50.0)   # horizontal arrow
+        b1, b2 = arrowhead(tip, tail, length=20)
+        self.assertAlmostEqual(b1[0], b2[0])     # same x behind tip
+        self.assertAlmostEqual(b1[1] - 50, -(b2[1] - 50))  # mirrored y
+        self.assertLess(b1[0], tip[0])
+        for b in (b1, b2):
+            self.assertAlmostEqual(math.hypot(b[0]-tip[0], b[1]-tip[1]), 20)
+    def test_fade_alpha(self):
+        s = Stroke([(0, 0), (1, 1)], created_ms=1000, lifespan_ms=1000)
+        self.assertEqual(alpha_at(s, 1000), 1.0)
+        self.assertEqual(alpha_at(s, 1800), 1.0)          # fade starts 80%
+        self.assertAlmostEqual(alpha_at(s, 1900), 0.5)    # mid-fade
+        self.assertEqual(alpha_at(s, 2000), 0.0)
+        self.assertEqual(alpha_at(s, 5000), 0.0)
+        perm = Stroke([(0, 0)])
+        self.assertEqual(alpha_at(perm, 10**9), 1.0)
+    def test_canvas_undo_clear_visibility(self):
+        c = Canvas()
+        a = c.add(Stroke([(0, 0), (5, 5)]))
+        c.add(Stroke([(1, 1), (2, 2)], tool="line"))
+        self.assertEqual(len(c.live(0)), 2)
+        self.assertIsNot(c.undo(), a)
+        self.assertEqual(c.strokes, [a])
+        c.hide(); self.assertEqual(c.live(0), [])
+        c.show(); self.assertEqual(len(c.live(0)), 1)
+        c.clear(); self.assertEqual(c.strokes, [])
+        self.assertIsNone(c.undo())
+    def test_prune_expired(self):
+        c = Canvas()
+        c.add(Stroke([(0, 0)], created_ms=0, lifespan_ms=100))
+        c.add(Stroke([(0, 0)]))
+        self.assertEqual(c.prune(200), 1)
+        self.assertEqual(len(c.strokes), 1)
+    def test_svg_contains_path_and_opacity(self):
+        c = Canvas()
+        c.add(Stroke([(10, 10), (50, 30), (90, 10)], created_ms=0,
+                     lifespan_ms=1000))
+        c.add(Stroke([(0, 0), (100, 50)], tool="arrow"))
+        c.add(Stroke([(5, 5), (60, 40)], tool="rect"))
+        c.add(Stroke([(5, 5), (60, 40)], tool="ellipse"))
+        doc = svg_document(c, now_ms=900, width=640, height=360)
+        self.assertIn("<svg", doc); self.assertIn('viewBox="0 0 640 360"', doc)
+        self.assertEqual(doc.count("<path"), 4)
+        self.assertIn('opacity="0.5"', doc)       # fading pencil
+        self.assertIn('opacity="1"', doc)         # permanent strokes
+        self.assertIn('stroke="#39FF14"', doc)
+        hidden = Canvas(visible=False)
+        hidden.add(Stroke([(0, 0), (1, 1)]))
+        self.assertNotIn("<path", svg_document(hidden, 0))
+    def test_bounds_and_validation(self):
+        s = Stroke([(10, 20), (30, 5)], tool="rect")
+        self.assertEqual(bounds(s), (10.0, 5.0, 30.0, 20.0))
+        a = Stroke([(0, 50), (100, 50)], tool="arrow")
+        bb = bounds(a)
+        self.assertGreater(bb[3], 50); self.assertLess(bb[1], 50)  # barbs
+        self.assertTrue(svg_path(a).count("M") == 3)  # shaft + 2 barbs
+        with self.assertRaises(ValueError):
+            Stroke([(0, 0)], tool="spray")
+        with self.assertRaises(ValueError):
+            Stroke([])

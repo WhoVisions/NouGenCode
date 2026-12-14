@@ -1,6 +1,6 @@
 ---
 name: motion-scene
-description: Native motion engine + deterministic title scene. Reverse-engineered invariants as dependency-free Python (easing, 3D transform/corner-pin, audio reaction, source switching, transition routing, countdown, dynamic delay, adjustment pass, document sequencing, encoder profiles, shared-element motion, markdown source, HTML stinger, LAN teleport transport) plus CONFIG-driven frame_state. Trigger phrases 'motion scene', 'title scene', 'motion template', 'animated title', 'chapter card', 'stat reveal', 'PNGTuber', 'countdown scene', 'slow-mo replay'.
+description: Native motion engine + deterministic title scene. Reverse-engineered invariants as dependency-free Python (easing, 3D transform/corner-pin, audio reaction, source switching, transition routing, countdown, dynamic delay, adjustment pass, document sequencing, encoder profiles, shared-element motion, markdown source, HTML stinger, LAN teleport transport, telestration draw) plus CONFIG-driven frame_state. Trigger phrases 'motion scene', 'title scene', 'motion template', 'animated title', 'chapter card', 'stat reveal', 'PNGTuber', 'countdown scene', 'slow-mo replay'.
 allowed-tools: Read, Write, Edit, Bash
 version: 2.0
 ---
@@ -50,6 +50,7 @@ rings, depth particles: the surface renders what the state says.
 | Animate item along a path | `motion` | `MotionTrack(start,dest,control_points,duration,mode).trigger/state_at` |
 | Markdown block on screen | `markdown` | `render_block(md)` house theme; `MarkdownSource.update` re-renders on hash change |
 | HTML scene as stinger | `stinger` | `Stinger(duration_ms,transition_point,track_matte).events/js_snippet` drives `__setProgress` |
+| Telestrate over a frame | `draw` | `Canvas.add(Stroke(pts,tool,color,width,lifespan_ms))`; undo/clear/show/hide; `svg_document(canvas,now,w,h)` overlay, fade last 20% of lifespan |
 | Scene/source over LAN | `teleport` | `StreamDescriptor` + `encode_announce`; `pack_packet(seq,pts,payload)`; `Receiver(playout_delay_ms)` reorders, drops late/dup, counts loss; `bandwidth_mbps/headroom` before sending |
 
 Full map + examples: `native/README.md`. Tests: 55, stdlib unittest:
@@ -71,5 +72,5 @@ Invariants reversed 2026-12-14 from Dave's donor set: Universal
 Motion-Graphics Scene Template; Exeldro 3D Effect, Source Switcher,
 Transition Table, Dynamic Delay, obs-shaderfilter; scaled Image
 Reaction; Ashmanix Countdown Timer; StreamFX/FreeFX transform + FFmpeg
-Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition. Donors are sources of invariants, not
+Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw. Donors are sources of invariants, not
 dependencies.
