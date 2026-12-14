@@ -125,3 +125,21 @@ built-in anti-aliasing/supersampling, and for fitting a source to an exact
 quad (monitor/wall) Exeldro himself recommends a corner-pin shader
 (obs-shaderfilter) over this plugin. It is the maintained StreamFX
 3D-Transform replacement — prefer it over StreamFX for this one effect.
+
+## Live avatar: OBS Image Reaction (scaled)
+
+**Image Reaction** (obsproject.com/forum/resources/image-reaction.1342,
+v1.4.1 Nov 2026, 4.8/5) is a *source*, not a filter: two images — silence
+frame and sound frame — swapped by audio-source volume threshold. The
+classic PNGTuber setup, two files and ready. Pair with Scale To Sound for
+a talking bounce on one image.
+
+NouGen use: a voice-reactive presenter/avatar frame for live NouGen News
+or AI-with-Dave streams (idle pose / talking pose, mic or TTS audio as the
+trigger source), composited over the motion-scene title card. Tune the
+threshold at real speaking volume; add hold/delay if it strobes per
+syllable. Limits: two frames only (no third intensity frame, no per-image
+XY offset — both requested in reviews, unshipped). Caution: OBS 33.0/33.0.1
+broke v1.4 (gs_image_file_tick_func); v1.4.1 landed in the Nov 2026 update
+wave — verify it loads on the target OBS build before showtime, and
+install Windows builds to `C:\ProgramData\obs-studio\plugins\`.
