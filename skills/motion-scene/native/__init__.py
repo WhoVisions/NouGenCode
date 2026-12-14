@@ -38,4 +38,8 @@ from .lut import (LUT, less_red, less_green, less_blue, more_warm,
 from .alerts import (StreamEvent, AlertQueue, Labels, Moderation,
                      Giveaway, StreamTarget, multistream)
 
+from .loudness import (integrated, momentary, short_term, loudness_range,
+                       true_peak, true_peak_dbtp, gain_to_target,
+                       normalize, measure, YOUTUBE_TARGET_LUFS)
+
 __all__ = [n for n in dir() if not n.startswith("_")]

@@ -35,6 +35,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 
 | Streamlabs | alert queue priority/coalesce, labels + goal bar, chat moderation decisions, giveaway seeded draw, multistream uplink math | `alerts.py` | `AlertQueue().push/state_at`, `Labels().feed/goal_progress`, `Moderation().check`, `Giveaway(seed).draw`, `multistream(targets,uplink)` |
 
+| Loudness Dock | EBU R128 meter: K-weighted momentary/short-term/gated integrated LUFS, LRA percentiles, true-peak 4x interp, gain-to-target (-14 YouTube), normalize with ceiling | `loudness.py` | `measure(samples)`, `integrated(samples)`, `normalize(samples,target=-14)` |
+
 ## Usage
 
 ```python
@@ -54,4 +56,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 112 tests.
+`python3 -m unittest discover -s native/tests -t .` — 119 tests.

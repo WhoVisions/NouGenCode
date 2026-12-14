@@ -987,3 +987,51 @@ class TestAlerts(unittest.TestCase):
         self.assertTrue(tight["fits"]); self.assertFalse(tight["comfortable"])
         over = multistream(targets, uplink_mbps=10)
         self.assertFalse(over["fits"])
+
+from native.loudness import (integrated, momentary, short_term,
+    loudness_range, true_peak_dbtp, gain_to_target, normalize, measure)
+
+class TestLoudness(unittest.TestCase):
+    SR = 48000
+    def sine(self, amp, freq=1000, dur=4.0):
+        return [amp * math.sin(2 * math.pi * freq * i / self.SR)
+                for i in range(int(self.SR * dur))]
+    def test_full_scale_sine_integrated(self):
+        # 1 kHz full-scale sine, mono: ~-3.0 LUFS (BS.1770 reference)
+        self.assertAlmostEqual(integrated(self.sine(1.0)), -3.0, delta=0.5)
+        self.assertAlmostEqual(integrated(self.sine(0.1)), -23.0, delta=0.5)
+    def test_doubling_amplitude_adds_6db(self):
+        d = integrated(self.sine(0.5)) - integrated(self.sine(0.25))
+        self.assertAlmostEqual(d, 6.02, delta=0.1)
+    def test_silence_gated_out(self):
+        self.assertEqual(integrated([0.0] * self.SR * 2), float("-inf"))
+        # loud half + silent half: gate keeps integrated near loud level
+        mix = self.sine(0.5, dur=2.0) + [0.0] * self.SR * 2
+        self.assertAlmostEqual(integrated(mix), integrated(self.sine(0.5)),
+                               delta=0.5)
+    def test_series_and_lra_constant(self):
+        s = self.sine(0.5)
+        self.assertTrue(momentary(s)); self.assertTrue(short_term(s))
+        self.assertAlmostEqual(loudness_range(s), 0.0, delta=0.1)
+        dyn = self.sine(0.05, dur=4.0) + self.sine(0.9, dur=4.0)
+        self.assertGreater(loudness_range(dyn), 5.0)
+    def test_true_peak_and_gain(self):
+        self.assertAlmostEqual(true_peak_dbtp(self.sine(0.5)), -6.02,
+                               delta=0.1)
+        self.assertAlmostEqual(gain_to_target(-23.0), 9.0, places=6)
+        self.assertAlmostEqual(gain_to_target(-14.0), 0.0, places=6)
+    def test_normalize_to_youtube_target(self):
+        out, gain, limited = normalize(self.sine(0.1))
+        self.assertFalse(limited)
+        self.assertAlmostEqual(gain, 9.0, delta=0.5)
+        self.assertAlmostEqual(integrated(out), -14.0, delta=0.2)
+        # ceiling caps gain on peaky quiet material
+        peaky = self.sine(0.05, dur=4.0); peaky[1000] = 0.99
+        out2, gain2, limited2 = normalize(peaky)
+        self.assertTrue(limited2)
+        self.assertLessEqual(true_peak_dbtp(out2), -0.99)
+    def test_measure_readout(self):
+        m = measure(self.sine(0.5))
+        self.assertAlmostEqual(m["integrated_lufs"], -9.02, delta=0.5)
+        self.assertAlmostEqual(m["gain_to_target_db"], -4.98, delta=0.5)
+        self.assertEqual(m["target_lufs"], -14.0)
