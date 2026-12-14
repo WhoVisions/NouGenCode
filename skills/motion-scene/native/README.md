@@ -24,6 +24,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 | Browser Transition (Exeldro) | HTML stinger: swap point, track matte, event timeline, JS wiring | `stinger.py` | `Stinger(...).events/visible_scene/js_snippet` |
 | Draw (Exeldro) | telestration strokes: tools, lifespan fade, Chaikin smoothing, arrowheads, SVG overlay | `draw.py` | `Canvas().add(Stroke(pts,tool='arrow'))`, `svg_document(canvas,now,w,h)` |
 | Closed Captioning (Google SR) | mic gate, interim/final, replacement map, delay, wrap, SRT, house karaoke slates | `captions.py` | `CaptionEngine(replacements).feed(text,final,now)`, `.srt()`, `slate_state(text,s,e,now)` |
+| LocalVocal | local Whisper ladder + hardware/latency model pick, VAD segmentation, overlap-chunk dedupe + repetition collapse, translation routing incl. Kreyol `ht`, pipeline into captions | `vocal.py` | `pick_model(hw,budget_ms,langs)`, `vad_segments(levels)`, `merge_chunks(chunks)`, `route_translation('en',['en','ht'])`, `VocalPipeline(...).feed_chunks` |
+| StreamUP Scene as Transition | transition defined as a scene: item enter/exit windows, dynamic text binding, audio crossfade | `stinger.py` | `SceneTransition(items).state_at(t,context)`, `TransitionItem(name,text='{from_scene} -> {to_scene}')`, `gains_at(t)` equal-power |
 | Teleport | LAN scene transport: discovery announce, sequenced frame packets, jitter buffer, bandwidth/headroom | `teleport.py` | `encode_announce(desc)`, `pack_packet(...)`, `Receiver(delay).insert/release`, `headroom(desc,link)` |
 
 ## Usage
@@ -45,4 +47,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 74 tests.
+`python3 -m unittest discover -s native/tests -t .` — 86 tests.

@@ -546,3 +546,157 @@ class TestCaptions(unittest.TestCase):
         self.assertEqual(st2["slate"], "GTA VI wins.")
         self.assertEqual(st2["pending"], [])
         self.assertIsNone(slate_state(text, 0, 4000, 5000))
+
+from native.vocal import (MODELS, MODEL_LADDER, pick_model, vad_segments,
+    merge_chunks, merge_two, collapse_repetitions, route_translation,
+    language_code, VocalPipeline)
+import math as _math
+
+class TestVocal(unittest.TestCase):
+    def test_model_ladder_shape(self):
+        self.assertEqual([m.name for m in MODELS],
+                         ["tiny", "base", "small", "medium", "large"])
+        params = [m.params_m for m in MODELS]
+        self.assertEqual(params, sorted(params))
+        self.assertLess(MODEL_LADDER["tiny"].realtime_factor("cpu"), 1.0)
+        self.assertGreater(MODEL_LADDER["large"].realtime_factor("cpu"), 1.0)
+        self.assertLess(MODEL_LADDER["large"].realtime_factor("cuda"),
+                        MODEL_LADDER["large"].realtime_factor("amd"))
+    def test_pick_model_respects_budget(self):
+        self.assertEqual(pick_model("cpu", 500, 1).name, "small")
+        self.assertEqual(pick_model("cpu", 100, 1).name, "tiny")
+        self.assertEqual(pick_model("cuda", 500, 1).name, "large")
+        self.assertEqual(pick_model("amd", 500, 1).name, "medium")
+        for hw, budget in (("cpu", 500), ("cuda", 500), ("amd", 200)):
+            m = pick_model(hw, budget, 1)
+            self.assertLessEqual(m.latency_ms(hw), budget)
+        # language floor: many languages never drop to tiny/base
+        self.assertIn(pick_model("cpu", 100, 20).name,
+                      ("small", "medium", "large"))
+        with self.assertRaises(ValueError):
+            pick_model("tpu", 500, 1)
+    def test_vad_segments_hangover_and_split(self):
+        levels = [0.0]*5 + [0.5]*20 + [0.0]*5 + [0.5]*10 \
+            + [0.0]*30 + [0.5]*20
+        segs = vad_segments(levels)   # 30ms frames, 300ms hangover
+        self.assertEqual(len(segs), 2)          # 150ms gap bridged
+        self.assertEqual(segs[0]["start_ms"], 150.0)
+        self.assertEqual(segs[0]["end_ms"], 1200.0)
+        self.assertEqual(segs[1]["start_ms"], 2100.0)
+        self.assertEqual(vad_segments([0.0]*50), [])
+        blip = [0.0]*10 + [0.9]*2 + [0.0]*10   # 60ms < min segment
+        self.assertEqual(vad_segments(blip), [])
+    def test_vad_max_segment_force_split(self):
+        segs = vad_segments([0.5]*1000, max_segment_ms=5000.0)
+        self.assertTrue(all(s["duration_ms"] <= 5000.0 for s in segs))
+        self.assertEqual(segs[0]["start_ms"], 0.0)
+        self.assertEqual(segs[-1]["end_ms"], 30000.0)
+        self.assertEqual(len(segs), 6)
+    def test_dedupe_overlap_merge(self):
+        self.assertEqual(
+            merge_chunks(["the quick brown", "brown fox jumps",
+                          "fox jumps over"]),
+            "the quick brown fox jumps over")
+        self.assertEqual(merge_two("Hello, world", "world again"),
+                         "Hello, world again")
+        self.assertEqual(merge_two("same words here", "words here"),
+                         "same words here")     # fully contained
+        self.assertEqual(merge_chunks([]), "")
+        self.assertEqual(merge_chunks(["", "  "]), "")
+    def test_repetition_collapse(self):
+        self.assertEqual(
+            collapse_repetitions("thank you thank you thank you"),
+            "thank you")
+        self.assertEqual(collapse_repetitions("go go go go go"), "go")
+        self.assertEqual(collapse_repetitions("very very good"),
+                         "very very good")      # double survives
+        self.assertEqual(
+            merge_chunks(["eight trophies eight trophies "
+                          "eight trophies tonight"]),
+            "eight trophies tonight")
+    def test_translation_routing_incl_kreyol(self):
+        routes = route_translation("en", ["en", "ht", "kreyol", "es"])
+        self.assertEqual([(r["target"], r["mode"]) for r in routes],
+                         [("en", "passthrough"), ("ht", "translate"),
+                          ("es", "translate")])
+        self.assertEqual(language_code("Haitian Creole"), "ht")
+        routes = route_translation(
+            "en", ["en", "ht"], text="eight trophies",
+            translator=lambda text, s, t: f"[{t}] {text}")
+        self.assertEqual(routes[0]["text"], "eight trophies")
+        self.assertEqual(routes[1]["text"], "[ht] eight trophies")
+        with self.assertRaises(ValueError):
+            route_translation("en", ["xx"])
+    def test_pipeline_feeds_caption_engine(self):
+        pipe = VocalPipeline(hardware="cuda", latency_budget_ms=500,
+                             source_lang="en", target_langs=("en", "ht"),
+                             replacements={"nougen": "NouGen"})
+        self.assertEqual(pipe.model().name, "large")
+        self.assertEqual([r["target"] for r in pipe.routes()],
+                         ["en", "ht"])
+        merged, cue = pipe.feed_chunks(
+            ["nougen takes", "takes eight trophies"], now_ms=2000)
+        self.assertEqual(merged, "nougen takes eight trophies")
+        self.assertEqual(cue.text, "NouGen takes eight trophies")
+        self.assertEqual(pipe.engine.cues, [cue])
+
+from native.stinger import SceneTransition, TransitionItem
+
+class TestSceneTransition(unittest.TestCase):
+    def make(self, **kw):
+        items = [TransitionItem(
+            "title", text="{from_scene} -> {to_scene}: {custom}"),
+            TransitionItem("bug", kind="image",
+                           enter=(0.1, 0.4), exit=(0.6, 0.9))]
+        return SceneTransition(items, from_scene="Main",
+                               to_scene="Break", **kw)
+    def test_binding_resolves_from_context(self):
+        st = self.make().state_at(0.5, {"custom": "LIVE"})
+        self.assertEqual(st["items"][0]["text"], "Main -> Break: LIVE")
+        st = self.make().state_at(
+            0.5, {"from_scene": "Eye", "to_scene": "Studio",
+                  "custom": "NEWS"})
+        self.assertEqual(st["items"][0]["text"], "Eye -> Studio: NEWS")
+        st = self.make().state_at(0.5)      # missing stays visible
+        self.assertEqual(st["items"][0]["text"],
+                         "Main -> Break: {custom}")
+        self.assertIsNone(st["items"][1]["text"])   # image, no text
+    def test_gains_crossfade_endpoints_and_midpoint(self):
+        tr = self.make()
+        self.assertEqual(tr.gains_at(0.0), (1.0, 0.0))
+        self.assertEqual(tr.gains_at(1.0), (0.0, 1.0))
+        fg, tg = tr.gains_at(0.5)
+        self.assertAlmostEqual(fg, _math.sqrt(0.5), places=9)  # ~0.707
+        self.assertAlmostEqual(tg, _math.sqrt(0.5), places=9)
+        self.assertAlmostEqual(fg * fg + tg * tg, 1.0)  # equal power
+        lin = self.make(audio_curve="linear")
+        self.assertEqual(lin.gains_at(0.5), (0.5, 0.5))
+        self.assertEqual(lin.gains_at(0.25), (0.75, 0.25))
+    def test_item_window_alpha_and_phases(self):
+        item = TransitionItem("x", enter=(0.2, 0.4), exit=(0.6, 0.8))
+        self.assertEqual(item.alpha_at(0.0), 0.0)
+        self.assertEqual(item.phase_at(0.1), "hidden")
+        self.assertAlmostEqual(item.alpha_at(0.3), 0.5)
+        self.assertEqual(item.phase_at(0.3), "entering")
+        self.assertEqual(item.alpha_at(0.5), 1.0)
+        self.assertEqual(item.phase_at(0.5), "hold")
+        self.assertAlmostEqual(item.alpha_at(0.7), 0.5)
+        self.assertEqual(item.phase_at(0.7), "exiting")
+        self.assertEqual(item.alpha_at(0.9), 0.0)
+        self.assertEqual(item.phase_at(0.9), "done")
+        hold = TransitionItem("y", enter=(0.0, 0.2), exit=None)
+        self.assertEqual(hold.alpha_at(1.0), 1.0)
+        with self.assertRaises(ValueError):
+            TransitionItem("bad", enter=(0.5, 0.4))
+        with self.assertRaises(ValueError):
+            TransitionItem("bad", enter=(0.0, 0.8), exit=(0.6, 1.0))
+    def test_state_swap_and_done(self):
+        tr = self.make(transition_point=0.4)
+        self.assertEqual(tr.state_at(0.39)["visible"], "from")
+        self.assertEqual(tr.state_at(0.4)["visible"], "to")
+        st = tr.state_at(1.0, {"custom": "END"})
+        self.assertTrue(st["done"])
+        self.assertEqual((st["from_gain"], st["to_gain"]), (0.0, 1.0))
+        self.assertEqual(tr.state_at_ms(500)["t"], 0.5)
+        with self.assertRaises(ValueError):
+            SceneTransition(audio_curve="bogus")

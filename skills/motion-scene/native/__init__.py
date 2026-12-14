@@ -16,7 +16,8 @@ from .motion import LayoutItem, ItemState, shared_element_transition, \
     bezier_path, MotionTrack
 from .markdown import render_html, render_block, content_hash, changed, \
     MarkdownSource, HOUSE_CSS
-from .stinger import Stinger, TRACK_MATTE_MODES
+from .stinger import (Stinger, TRACK_MATTE_MODES, SceneTransition,
+    TransitionItem, AUDIO_CURVES)
 from .teleport import (StreamDescriptor, encode_announce, decode_announce,
     pack_packet, unpack_packet, Receiver, bandwidth_mbps,
     raw_bandwidth_mbps, headroom)
@@ -24,5 +25,8 @@ from .draw import (Stroke, Canvas, alpha_at, chaikin, arrowhead, bounds,
     svg_path, svg_document)
 from .captions import (CaptionEngine, Cue, split_slates, karaoke_cue,
     slate_state)
+from .vocal import (Model, MODELS, MODEL_LADDER, pick_model,
+    vad_segments, merge_chunks, merge_two, collapse_repetitions,
+    route_translation, language_code, VocalPipeline)
 
 __all__ = [n for n in dir() if not n.startswith("_")]
