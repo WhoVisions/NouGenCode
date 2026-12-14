@@ -106,3 +106,22 @@ Professional motion quality is graph-editor easing, stagger, secondary
 motion, hierarchy, and finishing — not the tool. This template encodes
 those five as reusable instruments, so any subject plugged into CONFIG
 comes out designed rather than generated.
+
+## Live counterpart: OBS 3D Effect (Exeldro)
+
+For live/streamed scenes, the same depth language exists as an OBS filter:
+**3D Effect** by Exeldro (obsproject.com/forum/resources/3d-effect.1692,
+v0.1.5 Nov 2026, shear transform + OBS 33 folder structure; 4.83/5, 24
+ratings). Perspective / orthographic / shear modes, rotation XYZ,
+position/scale — the live equivalent of this template's rotateY entrance
+and projected-space panel. Animate it with Exeldro's Move plugin (Move
+Value filter targeting the 3D Effect settings; move-filter transition
+support since 0.1.4), the live equivalent of graph easing + stagger.
+
+Use it to tilt overlays, camera boxes, and title cards into the scene
+(Rotation Y first, small). Known edges from reviews: pixelated white
+border on Spout2 sources since 0.1.3 (reported Jul 2025, 0.1.4), no
+built-in anti-aliasing/supersampling, and for fitting a source to an exact
+quad (monitor/wall) Exeldro himself recommends a corner-pin shader
+(obs-shaderfilter) over this plugin. It is the maintained StreamFX
+3D-Transform replacement — prefer it over StreamFX for this one effect.
