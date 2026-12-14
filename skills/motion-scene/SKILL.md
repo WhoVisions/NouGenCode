@@ -83,7 +83,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Mobile editor basics | `mobile` | CTI, layers, split, join transitions, manual export |
 
-Full map + examples: `native/README.md`. Tests: 183, stdlib unittest:
+| Design loop + gen hacks | `designloop` | reference DNA, critics, five hacks, approval/sample, cost routing |
+
+Full map + examples: `native/README.md`. Tests: 186, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
