@@ -1325,3 +1325,91 @@ class TestDirector(unittest.TestCase):
         self.assertEqual(OFFERS["brand-ad"]["low"], 470)
         self.assertIn("unverified", q["source"])
         with self.assertRaises(ValueError): quote("bogus")
+
+from native.generate import (classify, plan, refine_action, RefineLoop,
+    quality_estimate, bon_quality, allocate_compute, bon_vs_reasoning,
+    RefSlot, compose_spec, edit_spec, seal_record, seal_encode,
+    seal_decode, seal_verify, VideoSpec)
+
+class TestGenerate(unittest.TestCase):
+    def test_classify_and_plan_route(self):
+        self.assertIn("code-rendered", classify("poster with a QR code"))
+        self.assertIn("search-grounding", classify("latest summer 2026 trends"))
+        self.assertIn("multi-reference", classify("compose", references=4))
+        self.assertEqual(classify("a cat"), ["plain"])
+        p = plan("chart of current prices", references=2)
+        steps = [s["step"] for s in p["steps"]]
+        self.assertLess(steps.index("search"), steps.index("generate"))
+        self.assertLess(steps.index("code-render"), steps.index("generate"))
+        self.assertEqual(steps[-1], "seal")
+        e = plan("change the sign text", references=1, editing=True)
+        self.assertIn("edit", [s["step"] for s in e["steps"]])
+    def test_refine_policy(self):
+        self.assertEqual(refine_action("local"), "local-edit")
+        self.assertEqual(refine_action("global"), "regenerate")
+        self.assertEqual(refine_action("factual"), "tool-call")
+        with self.assertRaises(ValueError): refine_action("vibes")
+        loop = RefineLoop(max_iterations=3)
+        self.assertEqual(loop.step("local")["action"], "local-edit")
+        self.assertEqual(loop.step("local")["action"], "regenerate")  # widen
+        self.assertTrue(loop.step(accepted=True)["done"])
+        loop2 = RefineLoop(max_iterations=1)
+        loop2.step("global")
+        self.assertEqual(loop2.step("global")["action"],
+                         "stop-max-iterations")
+    def test_compute_allocation(self):
+        a = allocate_compute(2.0)
+        total = a["reasoning"] + a["tools"] + a["refinement"] + a["best_of_n"]
+        self.assertAlmostEqual(total, 2.0)
+        self.assertGreater(a["reasoning"], a["best_of_n"])
+        # log-linear: doubling adds a constant
+        self.assertAlmostEqual(quality_estimate(4) - quality_estimate(2),
+                               quality_estimate(2) - quality_estimate(1))
+        # BoN saturates: gain 8->16 far below gain 1->2... (2->4)
+        self.assertLess(bon_quality(16) - bon_quality(8),
+                        bon_quality(4) - bon_quality(2))
+        self.assertEqual(bon_vs_reasoning(8.0)["winner"], "reasoning")
+    def test_compose_spec(self):
+        spec = compose_spec(["person", RefSlot("person", "a.png"),
+                             "riding", RefSlot("object", "bike.png"),
+                             "wearing", RefSlot("clothing", "hat.png"),
+                             "in style of", RefSlot("style", "draw.png")])
+        self.assertTrue(spec["ok"], spec)
+        self.assertEqual(spec["roles"],
+                         ["person", "object", "clothing", "style"])
+        self.assertFalse(compose_spec(["just text"])["ok"])
+        with self.assertRaises(ValueError): RefSlot("vibe", "x.png")
+    def test_edit_spec(self):
+        ok = edit_spec("change sign to $3.00 ALL DAY", "sign region",
+                       ["dog", "background", "lighting"])
+        self.assertTrue(ok["ok"])
+        bad = edit_spec("change sign", "sign", [])
+        self.assertFalse(bad["ok"])
+        self.assertTrue(any("preserve" in v for v in bad["violations"]))
+    def test_seal_record(self):
+        rec = seal_record(b"pixels", "muse-image", "2026-12-14T10:05:00Z",
+                          parent_refs=["ref.png"], prompt="a cat")
+        self.assertTrue(rec["ai_generated"])
+        payload = seal_encode(rec)
+        self.assertEqual(seal_decode(payload), rec)
+        self.assertTrue(seal_verify(rec, b"pixels"))
+        self.assertFalse(seal_verify(rec, b"other"))
+        with self.assertRaises(ValueError): seal_decode("nope")
+    def test_video_spec(self):
+        spec = VideoSpec(
+            "mother duck leads ducklings to a curb", duration_s=10,
+            aspect="16:9", camera="handheld",
+            audio={"native": True, "dialogue": "", "foley": "soft quacks",
+                   "music": ""},
+            count_locks={"ducklings": 5},
+            sync_points=[{"at_s": 8.0, "audio": "hop thud",
+                          "visual": "fifth duckling hops up"}])
+        self.assertTrue(spec.validate()["ok"], spec.validate())
+        prompt = spec.render_prompt()
+        self.assertIn("Exactly 5 ducklings", prompt)
+        self.assertIn("AUDIO:", prompt)
+        bad = VideoSpec("x", duration_s=10, camera="drone-spin",
+                        count_locks={"cats": 0},
+                        sync_points=[{"at_s": 99, "audio": "a",
+                                      "visual": ""}])
+        self.assertGreaterEqual(len(bad.validate()["violations"]), 3)

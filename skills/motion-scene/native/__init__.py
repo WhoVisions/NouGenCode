@@ -59,3 +59,9 @@ from .director import (EditRoom, ROOM_FOLDERS, Director, PHASES,
     GATE_QUESTIONS, StyleNotes, measure_style, style_check, Shot,
     validate_storyboard, apply_note, align_drop, duck_gain, qa_check,
     Cast, CastMember, OFFERS, OFFERS_SOURCE, HOURLY_LADDER, quote)
+
+from .generate import (classify as generate_classify, plan as generate_plan,
+    refine_action, RefineLoop, quality_estimate, bon_quality,
+    allocate_compute, bon_vs_reasoning, RefSlot, compose_spec, edit_spec,
+    seal_record, seal_encode, seal_decode, seal_verify, VideoSpec,
+    REF_ROLES, CAMERA_MOVES)

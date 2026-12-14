@@ -67,7 +67,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Direct an AI edit end-to-end | `director` | `EditRoom().validate()`; `Director()` stop-and-wait gates, build refused pre-approval; `measure_style(shots,transition_frames)` cuts/min + whips; `validate_storyboard(shots)` first-2s-move/no-logo/big-hit 15-25s; `apply_note` single-shot fix; `align_drop`/`duck_gain`; `qa_check` cut frames/loudness/safe-margin/black/re-transcript diff; `Cast` reference-sheet scene prompts + per-scene remake; `quote(offer)` |
 
-Full map + examples: `native/README.md`. Tests: 145, stdlib unittest:
+| Generate image/video agentically | `generate` | `generate_plan(prompt,references=)` route search/code-render/compose/edit; `RefineLoop().step(scope)` local-edit/regen/tool-call; `allocate_compute(budget)` reasoning+tools compound, BoN saturates; `compose_spec` interleaved refs w/ roles; `edit_spec` preserve list; `seal_record/encode` provenance; `VideoSpec` count locks + native audio + sync |
+
+Full map + examples: `native/README.md`. Tests: 152, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
@@ -86,5 +88,5 @@ Invariants reversed 2026-12-14 from Dave's donor set: Universal
 Motion-Graphics Scene Template; Exeldro 3D Effect, Source Switcher,
 Transition Table, Dynamic Delay, obs-shaderfilter; scaled Image
 Reaction; Ashmanix Countdown Timer; StreamFX/FreeFX transform + FFmpeg
-Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition; Instant Replay; Virtual Background by AISegment; Free LUTs; Streamlabs; Loudness Dock; The Power of SIMPLE Editing (YouTube pdLEHfkwgV8); Etubers Video Editing Full Course (YouTube NgrXxAPxmEY); Learn Claude Video Editing (YouTube XdKJxgvN-yI). Donors are sources of invariants, not
+Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition; Instant Replay; Virtual Background by AISegment; Free LUTs; Streamlabs; Loudness Dock; The Power of SIMPLE Editing (YouTube pdLEHfkwgV8); Etubers Video Editing Full Course (YouTube NgrXxAPxmEY); Learn Claude Video Editing (YouTube XdKJxgvN-yI); Meta Muse Image and Muse Video (2026-07-07). Donors are sources of invariants, not
 dependencies.

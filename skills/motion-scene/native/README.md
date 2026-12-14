@@ -43,6 +43,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 
 | Claude Video Editing (XdKJxgvN-yI) | director workflow: edit-room contract, stop-and-wait phase gates (no build before storyboard approved), measured style notes + whip detection, storyboard opening rules, note-fix single-shot targeting, music-drop alignment + ducking, QA checklist w/ re-transcript word diff, cast reference-sheet consistency, offers table | `director.py` | `Director().advance()`, `measure_style(shots)`, `validate_storyboard(shots)`, `apply_note(shots,id,note,changes)`, `qa_check(...)`, `Cast(...).scene_prompt(...)` |
 
+| Muse Image / Muse Video (Meta) | agentic generation plan (search/code-render/multi-ref/edit routing), self-refinement policy by defect scope, test-time compute allocation (reasoning+tools compound, BoN saturates), multi-reference compose spec, precise-edit preserve list, Content Seal provenance record, video spec w/ count locks + native audio + sync | `generate.py` | `generate_plan(prompt,references=)`, `RefineLoop().step(scope)`, `allocate_compute(budget)`, `compose_spec(parts)`, `edit_spec(...)`, `seal_record/seal_encode`, `VideoSpec(...).render_prompt()` |
+
 ## Usage
 
 ```python
@@ -62,4 +64,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 145 tests.
+`python3 -m unittest discover -s native/tests -t .` — 152 tests.
