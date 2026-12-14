@@ -237,3 +237,18 @@ for receipts-on-screen (thesis/paper pages live), build is stale —
 OBS**. Modern route: browser source with a local PDF viewer, or
 pre-render pages to images and sequence them with Source Switcher
 (media-state/hotkey), which also keeps page turns deterministic.
+
+## Live adjustment: obs-shaderfilter (Exeldro)
+
+**obs-shaderfilter** (obsproject.com/forum/resources/obs-shaderfilter.1736,
+v2.6.1, updated Oct 2026) adds a "User-defined shader" filter: OBS-flavoured
+HLSL, uniforms auto-exposed as sliders/color pickers, standard params
+`elapsed_time`, `audio_peak`, `audio_magnitude`, ~164 bundled examples
+(bloom, corner_pin, 3d-panel, chromatic-aberration, scan_line, VHS/glitch,
+rounded_rect, drop_shadow, audio-reactive, background removal).
+
+This is the live Adjustment Pass + Bloom + corner-pin layer. House shader
+ships beside this skill: `shaders/nougen-adjustment.shader` — purple grade
+lift + chromatic split + scanlines + vignette, slider-tunable, signal
+green kept honest. Stack order: source → 3D Effect → shaderfilter
+adjustment → Move animates the uniforms.
