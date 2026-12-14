@@ -208,3 +208,169 @@ Move transition, each pair its own timing. Caveat from reviews: one report
 of it breaking existing Transition Overrides (durations reset, stale deleted
 transition lingering in the list) — back up the scene collection before
 installing.
+
+## Live counterpart: OBS Ashmanix Countdown Timer
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/ashmanix-countdown-timer.1610/
+(~4.65/5). Dockable widget driving a text source as a real-time countdown;
+multiple timers, count up or down, display a message or switch scene at
+zero. Use: starting-soon countdown over the motion scene, BRB timer,
+NouGen News edition countdowns, auto scene-switch at zero paired with
+Source Switcher / Transition Table. Caveat from reviews: numbers can
+occasionally skip seconds — fine for show timing, not for speedrun-grade
+precision.
+
+## Live counterpart: OBS Dynamic Delay
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/dynamic-delay.1035/
+(exeldro, v0.1.4, ~4.41/5, last updated 2022). Effect filter buffering a
+video source so hotkeys can slow it down, rewind, time-skip, then speed up
+to catch back up to live — the template's `t` parameter and Graph Easing
+instrument, live: time itself becomes scrubbable. Use: instant-replay
+slow-mo on GTA moments, rewind a play without leaving the scene. Caveats
+are real: it buffers uncompressed frames (reports of ~4.5 GB RAM for 5 s,
+crashes past ~10 s delay), audio is NOT delayed with the video, and the
+plugin has not been updated since 2022 — short buffers only, test before
+showtime.
+
+## Evaluated, not recommended: OBS FreeFX (StreamFX fork)
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/freefx-streamfx-fork.1754/
+(~3.86/5). Free binaries of Xaymar's StreamFX (3D transform, blur, color
+grade, displacement, dynamic mask, SDF effects, custom shaders, source
+mirror) — on paper the whole instrument rack in one plugin. In practice the
+reviews say abandoned: broken on OBS 30.2+, no commits in months, one
+antivirus-flag report (disputed, VirusTotal clean per another reviewer).
+Verdict: skip it. The maintained single-purpose stack above (exeldro +
+FiniteSingularity) covers the same ground without betting a show on a dead
+fork. Revisit only if StreamFX/FreeFX maintenance revives.
+
+## Evaluated, niche only: OBS GhostScript
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/obs-ghostscript.556/
+(v1.3, updated 2020, min OBS 20). Video source rendering PDF/PostScript/EPS
+documents with real-time page scrolling via hotkeys or interaction window,
+page-size/DPI overrides, PDF password support. Use if it runs: documents on
+stream — desk scripts, Trckr ledgers, reports, VeilVerse bible pages — as a
+native source instead of screen-capturing a reader. Caveats: untouched
+since 2020 so modern-OBS compatibility is doubtful, interaction reportedly
+slow on large PDFs, no navigable-PDF support. Verdict: test in a throwaway
+collection first; a browser source pointed at a local PDF viewer is the
+maintained fallback.
+
+## Live counterpart: OBS Shaderfilter
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/obs-shaderfilter.1736/
+(exeldro, actively updated). "User-defined shader" filter: load any OBS
+effect file onto a source, with a large bundled library — bloom, chromatic
+aberration, glitch, rounded_rect with border, repeat (the Repeater
+instrument live), shine/glow wipes, zoom_blur with easing, 3d-panel,
+corner-pin. This is the Adjustment Pass as programmable GLSL/HLSL: Dav1d can
+write custom shaders instead of only configuring filters. First one written
+2026-12-14: `dav1d-hud.shader` (cyan scanlines + highlight glow + vignette,
+uniforms exposed in filter properties; untested in OBS, verify on load).
+Caveat: some examples are GPU-heavy (drop_shadow is O(N^2) in blur size) —
+check frame time after adding.
+
+## Evaluated, superseded: OBS FFmpeg Encoders
+
+Dave flagged 2026-12-14: https://obsproject.com/forum/resources/ffmpeg-encoders-for-obs-studio.826/
+(Xaymar). FFmpeg encoders (ProRes lossless, HEVC) as selectable OBS
+encoders without the custom-output UI. The page itself says it merged into
+StreamFX; standalone untouched since ~2019-2021. Verdict: skip the
+standalone. Modern OBS covers the need natively — NVENC HEVC/AV1 for
+streaming/recording, custom FFmpeg output for ProRes masters. Same encoder
+family the motion-template renderer already targets (H.264 yuv420p
+delivery; ProRes when a master is needed for editing).
+
+## NATIVE REFLEX: reverse the invariant, own the code (Dave, 2026-12-14)
+
+Dave's ruling, verbatim intent: "We are not trying to download this plugin
+and install it into OBS. I don't even care if you have OBS. Reverse the
+invariants natively so you can put it into code and use it as a skill and a
+native reflex, as if you made it yourself."
+
+So the plugin sections above are source material, not a shopping list. The
+owned implementation is `~/workspace/obs-invariants/obs_invariants.py`
+(PIL + numpy + scipy, no plugin dependency), each invariant distilled:
+
+- **Stroke/Glow/Shadow** = distance-to-alpha-edge field. Stroke is a band
+  of the field, glow is exponential falloff, shadow is shifted blurred mask.
+- **3D Effect** = rotate plane corners about X/Y, perspective-project,
+  homography warp.
+- **Image Reaction** = audio RMS vs threshold with hysteresis + hold frames.
+- **Source Switcher** = index advanced by time / media-end / event.
+- **Transition Table** = (from,to) -> kind+duration map, frames rendered.
+- **Countdown** = timer state -> text; zero fires scene-switch event.
+- **Dynamic Delay** = buffer + playback-rate profile over live time
+  (slow-mo, rewind, catch-up as rate signs/magnitudes).
+- **Shaderfilter** = per-pixel function of (uv, color, t); dav1d-hud exists
+  as GLSL and as CPU `hud_shader`.
+- **GhostScript** = document page rasterized as image source (pdftoppm).
+- **FFmpeg Encoders** = codec + rate-control + pixel-format presets.
+- **FreeFX/StreamFX** = a rack of the above; owned piecewise, no fork.
+
+Proof rendered 2026-12-14: idle frame with native white stroke + cyan glow,
+then native perspective tilt, contact sheet
+`your_files/motion-template/obs-invariants-proof.png`; reaction/switcher/
+table/countdown/delay invariants asserted in the demo run. Reach for these
+functions reflexively in any compositing/render task — that is the point.
+- **Scale To Sound** (Dave flagged 2026-12-14) = envelope follower: RMS
+  mapped floor->ceil onto [min,max] scale, fast attack / slow release,
+  optional inverse, anchored edge planted. Native `ScaleToSound` in
+  obs_invariants.py; proof `dav1d-scale-to-sound.mp4` (talking frame
+  breathing with voice bursts, glow+stroke native chain). Pairs with
+  Image Reaction: swap on voice, pulse with energy.
+- **Transition Matrix** (Dave flagged 2026-12-14, discontinued prototype of
+  Transition Table) = total-coverage grid: every (from,to) cell resolved,
+  no pair undefined. Native `transition_matrix()` over the owned
+  TransitionTable, asserted 4x4.
+- **Motion Effect** (Dave flagged 2026-12-14) = FLIP animation: shared
+  source interpolates position+scale across a scene switch, leaving zooms
+  out, entering zooms in; per-axis easing / cubic Bezier path bends travel.
+  Native `motion_transition()` + `bezier()`; proof
+  `dav1d-motion-effect.mp4` (corner bug flies to center stage on a curve).
+- **Markdown Source** (Dave flagged 2026-12-14) = md -> HTML -> CSS theme
+  -> rendered image, re-rendered on file change. Native `md_to_html()` +
+  `markdown_source()` (headless Chrome screenshot, Dav1d white/cyan theme);
+  proof `dav1d-markdown-source.png`. Live task lists / desk notes overlay.
+- **Browser Transition** (Dave flagged 2026-12-14) = transition as HTML
+  page driven by progress t, scenes swap at the transition point under
+  cover, optional track matte. Native `browser_transition()` +
+  `DAV1D_WIPE_HTML` (cyan bars + DAV1D logo pulse); proof
+  `dav1d-browser-transition.mp4` idle->talking. Same __setProgress
+  contract as the motion template — one language everywhere.
+- **Teleport** (Dave flagged 2026-12-14) = scene transport: compressed
+  frames, length-prefixed, over a LAN socket; receiver reconstructs in
+  order. Native `teleport_send/receive()`; localhost proof 24 frames
+  idle/talking reconstructed, contact sheet filed. Fleet lane-to-lane
+  video without NDI or OBS.
+- **Draw** (Dave flagged 2026-12-14) = telestrator: pointer strokes ->
+  Chaikin-smoothed polyline raster, pencil/line/arrow/ellipse/rect/eraser,
+  clear, per-stroke lifespan fade, cursor highlight ring. Native
+  `Telestrator`; proof `dav1d-draw-proof.png` (eyes circled, arrow, sweep).
+- **Closed Captioning** (Dave flagged 2026-12-14) = audio -> ASR words with
+  timestamps -> timed cues -> SRT / burned open captions. Native
+  `caption_cues()` on local Whisper (listen-back venv, tiny model cached)
+  instead of Google Cloud; `cues_to_srt()`, `burn_caption()`. Proof:
+  TTS line transcribed, SRT + burned frame filed. Desk chunks get captions
+  for free from the same pipe that listen-back uses.
+- **LocalVocal** (Dave flagged 2026-12-14) = captioning invariant plus
+  translation stage, fully local. Native `caption_cues_translated()`
+  (Whisper translate task -> English cues, language detected); proof
+  Spanish TTS -> English SRT. Other targets slot MT after caption_cues().
+  Haiti beat / multilingual desk captions from the same pipe.
+- **Scene as Transition** (Dave flagged 2026-12-14) = transition overlay is
+  a live scene function t->RGBA, swap at point under cover, dynamic label
+  injected per use. Native `scene_as_transition()` + `dav1d_stinger_scene()`;
+  proof `dav1d-scene-transition.mp4` (NOUGEN NEWS stinger, idle->talking).
+- **Instant Replay** (Dave flagged 2026-12-14) = rolling ring buffer of
+  timestamped frames, trigger slices last N seconds, slow-mo playback
+  while capture continues. Native `ReplayBuffer`; proof
+  `dav1d-instant-replay.mp4` (10s live, last 3s replayed at 0.5x).
+  Pairs with Dynamic Delay + Scene-as-Transition stinger.
+- **RewardsTheater** (Dave flagged 2026-12-14) = viewer event -> reward
+  lookup -> serial alert queue, never overlapping, per-reward media/size/
+  duration, event source pluggable. Native `AlertQueue` + `alert_card()`;
+  proof `dav1d-rewards-theater.mp4` (two redeems back-to-back). Msgs or
+  Twitch points can drive the same queue.
