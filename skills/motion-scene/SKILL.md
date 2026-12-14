@@ -225,3 +225,15 @@ tilt, obs-shaderfilter corner-pin for exact quads, Composite Blur for
 blur, Stroke Glow Shadow for SDF, Source Clone for mirroring, Move for
 animated transitions. FreeFX only as a legacy-scene rescue on a pinned
 old OBS, never on the show machine.
+
+## Documents on screen: obs-ghostscript (legacy)
+
+**obs-ghostscript** (obsproject.com/forum/resources/obs-ghostscript.556,
+NLeseul, v1.3, last updated 2020-04, OBS 20+ era, Win/Linux) renders
+PDF/PostScript/EPS as a video source via Ghostscript, page scroll by
+hotkey/interaction, page-size/DPI override, PDF password. Idea is right
+for receipts-on-screen (thesis/paper pages live), build is stale —
+**do not install on the show machine without a load test on the target
+OBS**. Modern route: browser source with a local PDF viewer, or
+pre-render pages to images and sequence them with Source Switcher
+(media-state/hotkey), which also keeps page turns deterministic.
