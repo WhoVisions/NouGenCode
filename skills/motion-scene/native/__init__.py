@@ -28,5 +28,6 @@ from .captions import (CaptionEngine, Cue, split_slates, karaoke_cue,
 from .vocal import (Model, MODELS, MODEL_LADDER, pick_model,
     vad_segments, merge_chunks, merge_two, collapse_repetitions,
     route_translation, language_code, VocalPipeline)
+from .replay import ReplayChoreography, RETRIGGER_POLICIES
 
 __all__ = [n for n in dir() if not n.startswith("_")]

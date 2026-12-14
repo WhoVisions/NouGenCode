@@ -700,3 +700,83 @@ class TestSceneTransition(unittest.TestCase):
         self.assertEqual(tr.state_at_ms(500)["t"], 0.5)
         with self.assertRaises(ValueError):
             SceneTransition(audio_curve="bogus")
+
+from native.replay import ReplayChoreography
+
+class TestReplay(unittest.TestCase):
+    def make(self, **kw):
+        d = dict(buffer_seconds=30, replay_length_s=10, write_pause_s=1.0,
+                 transition_ms=800)
+        d.update(kw)
+        return ReplayChoreography(**d)
+    def test_event_order_and_offsets(self):
+        tl = self.make().timeline()
+        self.assertEqual([e["event"] for e in tl],
+            ["save_buffer", "wait_write", "stinger_in",
+             "switch_replay_scene", "mute_channels", "play",
+             "stinger_out", "switch_back", "restore_audio", "done"])
+        at = {e["event"]: e["at_ms"] for e in tl}
+        self.assertEqual(at["save_buffer"], 0)
+        self.assertEqual(at["stinger_in"], 1000)          # after write pause
+        self.assertEqual(at["play"], 1800)                # + transition
+        self.assertEqual(at["stinger_out"], 11800)        # + 10s play
+        self.assertEqual(at["done"], 12600)               # + transition out
+        self.assertEqual([e["at_ms"] for e in tl],
+                         sorted(e["at_ms"] for e in tl))
+    def test_mute_windows(self):
+        r = self.make()
+        self.assertEqual(r.state_at(500)["muted"], [])            # writing
+        self.assertEqual(r.state_at(5000)["muted"],
+                         ["desktop", "mic"])                      # playing
+        self.assertEqual(r.state_at(12000)["muted"],
+                         ["desktop", "mic"])                      # stinger out
+        self.assertEqual(r.state_at(12600)["muted"], [])          # restored
+        r2 = self.make(mute_desktop=False)
+        self.assertEqual(r2.state_at(5000)["muted"], ["mic"])
+        self.assertEqual(self.make(mute_desktop=False,
+                                   mute_mic=False).muted_channels, [])
+    def test_state_phases_and_scenes(self):
+        r = self.make()
+        cases = [(-1, "idle", "Main"), (0, "writing", "Main"),
+                 (1000, "stinger_in", "Main"), (1800, "playing", "Replay"),
+                 (11800, "stinger_out", "Replay"), (12600, "done", "Main")]
+        for ms, phase, scene in cases:
+            st = r.state_at(ms)
+            self.assertEqual((st["phase"], st["scene"]), (phase, scene), ms)
+        self.assertTrue(r.state_at(99999)["done"])
+        self.assertAlmostEqual(r.state_at(6800)["replay_position_s"], 5.0)
+        self.assertIsNone(r.state_at(500)["replay_position_s"])
+    def test_length_guard(self):
+        with self.assertRaises(ValueError):
+            self.make(replay_length_s=31)       # longer than buffer
+        self.make(replay_length_s=30)           # exactly buffer: ok
+        with self.assertRaises(ValueError):
+            self.make(replay_length_s=0)
+        with self.assertRaises(ValueError):
+            self.make(speed=0)
+        with self.assertRaises(ValueError):
+            self.make(retrigger="stack")
+    def test_speed_stretch(self):
+        slow = self.make(speed=0.5)
+        self.assertEqual(slow.play_ms, 20000)   # 10s at half speed
+        self.assertEqual(slow.total_ms, 1000 + 800 + 20000 + 800)
+        at = {e["event"]: e["at_ms"] for e in slow.timeline()}
+        self.assertEqual(at["stinger_out"], 21800)
+        # halfway through wall-clock play = 5s into the clip
+        self.assertAlmostEqual(
+            slow.state_at(1800 + 10000)["replay_position_s"], 5.0)
+        fast = self.make(speed=2.0)
+        self.assertEqual(fast.play_ms, 5000)
+    def test_retrigger_policies(self):
+        r = self.make()
+        self.assertEqual(r.trigger(0), "started")
+        self.assertEqual(r.trigger(5000), "ignored")   # running
+        self.assertTrue(r.is_running(5000))
+        self.assertEqual(r.trigger(12600), "started")  # finished
+        q = self.make(retrigger="queue")
+        self.assertEqual(q.trigger(0), "started")
+        self.assertEqual(q.trigger(5000), "queued")
+        self.assertEqual(q.trigger(6000), "ignored")   # one deep only
+        self.assertIsNone(q.poll(10000))               # still running
+        self.assertEqual(q.poll(12600), "started_queued")
+        self.assertEqual(q.state_now(12600 + 1800)["phase"], "playing")

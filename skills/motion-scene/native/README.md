@@ -28,6 +28,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 | StreamUP Scene as Transition | transition defined as a scene: item enter/exit windows, dynamic text binding, audio crossfade | `stinger.py` | `SceneTransition(items).state_at(t,context)`, `TransitionItem(name,text='{from_scene} -> {to_scene}')`, `gains_at(t)` equal-power |
 | Teleport | LAN scene transport: discovery announce, sequenced frame packets, jitter buffer, bandwidth/headroom | `teleport.py` | `encode_announce(desc)`, `pack_packet(...)`, `Receiver(delay).insert/release`, `headroom(desc,link)` |
 
+| Instant Replay | rolling-buffer replay choreography: save, write pause, stinger in/out, mute windows, slow-mo stretch, retrigger policy | `replay.py` | `ReplayChoreography(buffer_seconds=30, replay_length_s=10, speed=0.5).timeline()/state_at(ms)/trigger(now)` |
+
 ## Usage
 
 ```python
@@ -47,4 +49,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 86 tests.
+`python3 -m unittest discover -s native/tests -t .` — 92 tests.
