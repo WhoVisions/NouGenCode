@@ -177,3 +177,20 @@ stale/deleted transition entries can persist in the table and corrupt
 native overrides (durations collapsing, e.g. 500ms → 50ms, unsavable) —
 audit the table for dead entries after deleting transitions, and export
 the scene collection before first install.
+
+## Live clock: Ashmanix Countdown Timer
+
+**Ashmanix Countdown Timer**
+(obsproject.com/forum/resources/ashmanix-countdown-timer.1610, v2.x,
+4.65/5, 26 ratings) drives a text source from a dock: multiple timers,
+period (d/h/m/s) or countdown-to-datetime, count up or down, unit/leading-
+zero display, end message, **auto scene switch at zero**, start-on-stream-
+start, hotkeys, and **obs-websocket vendor hooks**
+(`ashmanix-countdown-timer`) so automation can start/pause/set timers.
+
+NouGen use: Starting Soon card over the motion scene, countdown to the
+next NouGen News edition air (datetime mode), segment clocks; websocket
+hooks let a lane arm the timer without touching OBS. Edge from reviews:
+displayed seconds can skip (timestamp-based update) — use Steady Second
+Increment for period timers when every second must show; not a speedrun
+timer. Test the zero-action with a 10s timer before showtime.
