@@ -22,5 +22,7 @@ from .teleport import (StreamDescriptor, encode_announce, decode_announce,
     raw_bandwidth_mbps, headroom)
 from .draw import (Stroke, Canvas, alpha_at, chaikin, arrowhead, bounds,
     svg_path, svg_document)
+from .captions import (CaptionEngine, Cue, split_slates, karaoke_cue,
+    slate_state)
 
 __all__ = [n for n in dir() if not n.startswith("_")]

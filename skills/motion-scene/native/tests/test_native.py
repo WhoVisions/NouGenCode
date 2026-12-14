@@ -478,3 +478,71 @@ class TestDraw(unittest.TestCase):
             Stroke([(0, 0)], tool="spray")
         with self.assertRaises(ValueError):
             Stroke([])
+
+from native.captions import (CaptionEngine, Cue, split_slates,
+    karaoke_cue, slate_state)
+
+class TestCaptions(unittest.TestCase):
+    def test_mic_gate_blocks_everything(self):
+        e = CaptionEngine(mic_active=False)
+        self.assertIsNone(e.feed("hello", False, 0))
+        self.assertIsNone(e.feed("hello world", True, 500))
+        self.assertEqual(e.cues, []); self.assertEqual(e.interim, "")
+        e.set_mic_active(True)
+        e.feed("talking", False, 1000)
+        self.assertEqual(e.interim, "talking")
+        e.set_mic_active(False)               # mute clears interim
+        self.assertEqual(e.interim, "")
+    def test_interim_replaces_final_commits(self):
+        e = CaptionEngine()
+        e.feed("eight", False, 0)
+        e.feed("eight trophies", False, 300)
+        self.assertEqual(e.interim, "eight trophies")   # replaced
+        cue = e.feed("eight trophies tonight", True, 900)
+        self.assertEqual(e.interim, "")
+        self.assertEqual((cue.start_ms, cue.end_ms), (0, 900))
+        self.assertEqual(e.display(450), ["eight trophies tonight"])
+        self.assertEqual(e.display(5000), [])
+    def test_replacement_map_proper_nouns(self):
+        e = CaptionEngine(replacements={"gta six": "GTA VI",
+                                        "nougen": "NouGen"})
+        cue = e.feed("nougen covers gta six tonight", True, 100)
+        self.assertEqual(cue.text, "NouGen covers GTA VI tonight")
+    def test_delay_and_wrap(self):
+        e = CaptionEngine(delay_ms=250, max_chars=10, max_lines=2)
+        cue = e.feed("one two three four five", True, 1000)
+        self.assertEqual((cue.start_ms, cue.end_ms), (1250, 1251))
+        lines = e.wrap("one two three four five")
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all(len(l) <= 10 for l in lines))
+        self.assertIn("five", lines[-1])      # newest stays visible
+    def test_srt_format(self):
+        e = CaptionEngine()
+        e.feed("first line", False, 0)
+        e.feed("first line", True, 1500)
+        e.feed("second", False, 61_000)
+        e.feed("second", True, 62_250)
+        srt = e.srt()
+        self.assertIn("1\n00:00:00,000 --> 00:00:01,500\nfirst line", srt)
+        self.assertIn("2\n00:01:01,000 --> 00:01:02,250\nsecond", srt)
+    def test_slate_split_and_reveal_monotonic(self):
+        text = "Eight trophies. GTA VI takes the night."
+        self.assertEqual(split_slates(text),
+                         ["Eight trophies.", "GTA VI takes the night."])
+        slates = karaoke_cue(text, 0, 4000)
+        reveals = [w["reveal_ms"] for s in slates for w in s["words"]]
+        self.assertEqual(reveals, sorted(reveals))       # monotonic
+        self.assertEqual(reveals[0], 0)
+        self.assertLess(reveals[-1], 4000)
+        # slate share proportional to word count: 2 of 7 words
+        self.assertAlmostEqual(slates[0]["end_ms"], 4000 * 2 / 7)
+    def test_slate_state_centered(self):
+        text = "Eight trophies. GTA VI wins."
+        st = slate_state(text, 0, 4000, 100)
+        self.assertEqual(st["slate"], "Eight trophies.")
+        self.assertEqual(st["align"], "center")
+        self.assertIn("Eight", st["revealed"])
+        st2 = slate_state(text, 0, 4000, 3900)
+        self.assertEqual(st2["slate"], "GTA VI wins.")
+        self.assertEqual(st2["pending"], [])
+        self.assertIsNone(slate_state(text, 0, 4000, 5000))

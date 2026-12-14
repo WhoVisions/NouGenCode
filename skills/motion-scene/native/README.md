@@ -23,6 +23,7 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 | Markdown Source | markdown -> house-themed HTML, hash change detection | `markdown.py` | `render_block(md)`, `MarkdownSource().update(md)` |
 | Browser Transition (Exeldro) | HTML stinger: swap point, track matte, event timeline, JS wiring | `stinger.py` | `Stinger(...).events/visible_scene/js_snippet` |
 | Draw (Exeldro) | telestration strokes: tools, lifespan fade, Chaikin smoothing, arrowheads, SVG overlay | `draw.py` | `Canvas().add(Stroke(pts,tool='arrow'))`, `svg_document(canvas,now,w,h)` |
+| Closed Captioning (Google SR) | mic gate, interim/final, replacement map, delay, wrap, SRT, house karaoke slates | `captions.py` | `CaptionEngine(replacements).feed(text,final,now)`, `.srt()`, `slate_state(text,s,e,now)` |
 | Teleport | LAN scene transport: discovery announce, sequenced frame packets, jitter buffer, bandwidth/headroom | `teleport.py` | `encode_announce(desc)`, `pack_packet(...)`, `Receiver(delay).insert/release`, `headroom(desc,link)` |
 
 ## Usage
@@ -44,4 +45,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 67 tests.
+`python3 -m unittest discover -s native/tests -t .` — 74 tests.
