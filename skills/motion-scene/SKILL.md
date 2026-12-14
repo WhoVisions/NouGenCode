@@ -85,7 +85,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Design loop + gen hacks | `designloop` | reference DNA, critics, five hacks, approval/sample, cost routing |
 
-Full map + examples: `native/README.md`. Tests: 186, stdlib unittest:
+| Agent edit test harness | `museedit` | planted pause/mistake/callouts, safe placement, punch-ins, A-F grade |
+
+Full map + examples: `native/README.md`. Tests: 188, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces

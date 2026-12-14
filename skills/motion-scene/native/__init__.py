@@ -80,3 +80,4 @@ from .workflow import EditWorkflow, Beat, rough_cut_check, curate_sounds, render
 from .taste import SHIFTS, task_split, Take, pick_take, flashy_audit, EditorsEye, friction_to_tool, editor_tier
 from .mobile import MobileProject, Clip as MobileClip, LAYERS, TOOLS, TRANSITIONS, ANIMATION_PRINCIPLES
 from .designloop import analyze_reference, CriticPanel, CharacterSheet, HACKS, approval_gate, sample_first, delegate, AnimationLibrary, cheap_draft, model_route
+from .museedit import PlantedTest, detect_callouts, safe_placement, punch_ins, grade as grade_edit
