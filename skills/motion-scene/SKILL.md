@@ -79,7 +79,9 @@ rings, depth particles: the surface renders what the state says.
 
 | AI editing pipeline | `aiedit` | four classes, motion library, VAD+mistake filter, arrange+hook, style/taste, automate loop, compute route |
 
-Full map + examples: `native/README.md`. Tests: 171, stdlib unittest:
+| Free editor landscape | `editors` | qualify/rank/pick VSDC-Resolve, bonus disqualifiers |
+
+Full map + examples: `native/README.md`. Tests: 174, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
