@@ -16,7 +16,7 @@ from .motion import LayoutItem, ItemState, shared_element_transition, \
     bezier_path, MotionTrack
 from .markdown import render_html, render_block, content_hash, changed, \
     MarkdownSource, HOUSE_CSS
-from .stinger import (Stinger, TRACK_MATTE_MODES, SceneTransition,
+from .stinger import (Stinger, VideoStinger, TRACK_MATTE_MODES, SceneTransition,
     TransitionItem, AUDIO_CURVES)
 from .teleport import (StreamDescriptor, encode_announce, decode_announce,
     pack_packet, unpack_packet, Receiver, bandwidth_mbps,

@@ -71,7 +71,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Product ad from photos | `ad` | `AdPlan` plan-before-make gates; `ReferenceSheet` identity anchor verbatim; `EditSpec` hook 2.5s/CTA last 3s; `caption_fix` boxes off +20% flicker shut |
 
-Full map + examples: `native/README.md`. Tests: 159, stdlib unittest:
+| Video stinger | `stinger` | `VideoStinger` alpha-required, swap frame, invalid-file state |
+
+Full map + examples: `native/README.md`. Tests: 161, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces

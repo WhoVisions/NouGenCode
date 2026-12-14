@@ -223,3 +223,43 @@ class SceneTransition:
 
     def state_at_ms(self, elapsed_ms, context=None):
         return self.state_at(elapsed_ms / self.duration_ms, context)
+
+# --- Video-file stinger (invariant: alpha video covers, scene swaps at a frame) ---
+@dataclass
+class VideoStinger:
+    """A video file played over the cut. Alpha channel required or it covers
+    the whole scene; swap happens at a chosen frame (or ms); an invalid file
+    is a visible 'no stinger loaded' state, never a silent cut."""
+    path: str = ""
+    fps: float = 30.0
+    duration_ms: float = 1000.0
+    swap_frame: int = 15
+    has_alpha: bool = True
+    audio_monitoring: str = "off"   # off | monitor | monitor_and_output
+    valid: bool = True
+    def __post_init__(self):
+        if self.fps <= 0: raise ValueError("fps must be positive")
+        if self.audio_monitoring not in ("off","monitor","monitor_and_output"):
+            raise ValueError("bad audio_monitoring")
+    @property
+    def loaded(self): return bool(self.path) and self.valid
+    @property
+    def status(self): return "ready" if self.loaded else "No Stinger Video Loaded"
+    @property
+    def swap_ms(self): return self.swap_frame / self.fps * 1000.0
+    @property
+    def covers_scene(self): return not self.has_alpha
+    def validate(self):
+        issues=[]
+        if not self.loaded: issues.append("no stinger video loaded")
+        if self.covers_scene: issues.append("no alpha channel: video covers whole scene")
+        if not (0 <= self.swap_ms <= self.duration_ms): issues.append("swap frame outside video")
+        return issues
+    def state_at(self, elapsed_ms, from_scene="A", to_scene="B"):
+        if not self.loaded:
+            return {"status": self.status, "visible": from_scene, "overlay": None}
+        return {"status": self.status,
+                "visible": to_scene if elapsed_ms >= self.swap_ms else from_scene,
+                "overlay_frame": min(int(elapsed_ms/1000.0*self.fps), int(self.duration_ms/1000.0*self.fps)),
+                "audio": self.audio_monitoring if elapsed_ms < self.duration_ms else "off",
+                "done": elapsed_ms >= self.duration_ms}
