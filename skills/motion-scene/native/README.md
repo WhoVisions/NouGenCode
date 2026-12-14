@@ -31,6 +31,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 | Instant Replay | rolling-buffer replay choreography: save, write pause, stinger in/out, mute windows, slow-mo stretch, retrigger policy | `replay.py` | `ReplayChoreography(buffer_seconds=30, replay_length_s=10, speed=0.5).timeline()/state_at(ms)/trigger(now)` |
 | Virtual Background (AISegment) | portrait matte compositing: composite, blur background, feather, temporal anti-flicker, soft-knee threshold, spill suppression, coverage stats | `segment.py` | `composite(fg,bg,matte)`, `blur_background(fg,matte,r)`, `temporal_smooth(prev,cur,a)` |
 
+| Free LUTs (PuzzleAndy) | 3D LUT cube, trilinear apply, .cube parse/emit, cast removal, warm/cold, skin-safe vibrance, house purple baked | `lut.py` | `LUT.from_function(fn)`, `less_red()`, `more_vibrant()`, `purple_grade_lut()`, `.apply_image(img,intensity)` |
+
 ## Usage
 
 ```python
@@ -50,4 +52,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 99 tests.
+`python3 -m unittest discover -s native/tests -t .` — 106 tests.

@@ -835,3 +835,73 @@ class TestSegment(unittest.TestCase):
         self.assertAlmostEqual(cov["mean"], 0.625)
         self.assertAlmostEqual(cov["fg_frac"], 0.5)
         self.assertAlmostEqual(cov["edge_frac"], 0.25)
+
+from native.lut import (LUT, less_red, less_green, less_blue, more_warm,
+                        more_cold, more_vibrant, purple_grade_lut)
+
+class TestLUT(unittest.TestCase):
+    def test_identity_passthrough(self):
+        lut = LUT.identity(17)
+        for px in [(0,0,0,255), (255,255,255,255), (12,200,99,128),
+                   (77,77,77,255)]:
+            self.assertEqual(lut.apply_pixel(px), px)
+    def test_trilinear_midpoint(self):
+        # size-2 cube: black corner lifted to 0.2 gray, rest identity.
+        data = [(0.2,0.2,0.2)] + [(r,g,b) for b in (0,1) for g in (0,1)
+                                   for r in (0,1)][1:]
+        lut = LUT(2, data)
+        mid = lut.apply_pixel((128,128,128,255))   # ~0.5 each axis
+        # corner weight (1-.5)^3=0.125 -> 0.5 + 0.125*0.2 = 0.525
+        self.assertAlmostEqual(mid[0]/255, 0.525, delta=0.01)
+        self.assertEqual(lut.apply_pixel((255,255,255,255))[:3],
+                         (255,255,255))
+    def test_cube_roundtrip(self):
+        lut = more_warm(0.5, size=9)
+        text = lut.to_cube()
+        self.assertIn("LUT_3D_SIZE 9", text)
+        back = LUT.from_cube(text)
+        self.assertEqual(back.size, 9)
+        self.assertEqual(back.title, "MoreWarm")
+        for px in [(200,100,50,255), (10,20,30,255)]:
+            self.assertEqual(back.apply_pixel(px), lut.apply_pixel(px))
+        dom = LUT.from_cube("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\n"
+                            "DOMAIN_MAX 1 1 1\n" + "0 0 0\n"*8)
+        self.assertEqual(dom.domain_max, (1.0,1.0,1.0))
+    def test_cast_removal_direction(self):
+        reddish = (220, 120, 110, 255)
+        out = less_red(1.0).apply_pixel(reddish)
+        self.assertLess(out[0], 220)               # red excess pulled
+        self.assertEqual(out[1:], reddish[1:])     # others untouched
+        self.assertLess(less_green(1.0).apply_pixel((110,220,120,255))[1],
+                        220)
+        self.assertLess(less_blue(1.0).apply_pixel((110,120,220,255))[2],
+                        220)
+        neutral = (128,128,128,255)                # no cast, no change
+        self.assertEqual(less_red(1.0).apply_pixel(neutral), neutral)
+    def test_warm_cold_direction(self):
+        px = (128,128,128,255)
+        warm = more_warm(1.0).apply_pixel(px)
+        cold = more_cold(1.0).apply_pixel(px)
+        self.assertGreater(warm[0], warm[2])
+        self.assertGreater(cold[2], cold[0])
+    def test_vibrant_skin_protection(self):
+        lut = more_vibrant(1.0)
+        skin = (198, 134, 102, 255)                # skin hue band
+        sat = (40, 180, 60, 255)                   # saturated green
+        skin_move = sum(abs(a-b) for a,b in
+                        zip(lut.apply_pixel(skin)[:3], skin[:3]))
+        sat_move = sum(abs(a-b) for a,b in
+                       zip(lut.apply_pixel(sat)[:3], sat[:3]))
+        self.assertLessEqual(skin_move, 6)         # skin near-unchanged
+        self.assertGreater(sat_move, skin_move + 5)
+    def test_intensity_zero_original(self):
+        lut = purple_grade_lut()
+        px = (30, 30, 40, 200)
+        self.assertEqual(lut.apply_pixel(px, intensity=0.0), px)
+        graded = lut.apply_pixel(px)
+        self.assertGreater(graded[2], px[2])       # shadows lift purple
+        self.assertEqual(graded[3], 200)           # alpha preserved
+        img = lut.apply_image([[px]], intensity=0.5)
+        self.assertTrue(px[2] < img[0][0][2] < graded[2])
+        with self.assertRaises(ValueError):
+            lut.apply_pixel(px, intensity=1.5)

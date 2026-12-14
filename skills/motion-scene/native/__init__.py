@@ -32,4 +32,7 @@ from .replay import ReplayChoreography, RETRIGGER_POLICIES
 from .segment import (composite, blur_background, feather_matte,
     temporal_smooth, threshold_matte, spill_suppress, matte_coverage)
 
+from .lut import (LUT, less_red, less_green, less_blue, more_warm,
+                  more_cold, more_vibrant, purple_grade_lut)
+
 __all__ = [n for n in dir() if not n.startswith("_")]
