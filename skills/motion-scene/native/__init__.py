@@ -81,3 +81,4 @@ from .taste import SHIFTS, task_split, Take, pick_take, flashy_audit, EditorsEye
 from .mobile import MobileProject, Clip as MobileClip, LAYERS, TOOLS, TRANSITIONS, ANIMATION_PRINCIPLES
 from .designloop import analyze_reference, CriticPanel, CharacterSheet, HACKS, approval_gate, sample_first, delegate, AnimationLibrary, cheap_draft, model_route
 from .museedit import PlantedTest, detect_callouts, safe_placement, punch_ins, grade as grade_edit
+from .pipeline import STEPS, SKILLS as PIPELINE_SKILLS, Department, Orchestrator, rough_cut, audio_polish, color_grade, graphics_layer, synth_sfx, sfx_level, bake_preset, style_sample, bridge_reconnect, export_once

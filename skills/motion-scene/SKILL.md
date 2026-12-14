@@ -87,7 +87,7 @@ rings, depth particles: the surface renders what the state says.
 
 | Agent edit test harness | `museedit` | planted pause/mistake/callouts, safe placement, punch-ins, A-F grade |
 
-Full map + examples: `native/README.md`. Tests: 188, stdlib unittest:
+Full map + examples: `native/README.md`. Tests: 191, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
