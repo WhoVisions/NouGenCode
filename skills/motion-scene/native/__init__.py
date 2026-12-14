@@ -54,3 +54,8 @@ from .timeline import (Clip as TimelineClip, Timeline, Keyframe,
                       mirror_point, ASPECTS, blend_pixel, blend_image,
                       BLEND_MODES, mask_alpha, hsl_adjust_pixel,
                       hsl_adjust_image, export_preset, EXPORT_PRESETS)
+
+from .director import (EditRoom, ROOM_FOLDERS, Director, PHASES,
+    GATE_QUESTIONS, StyleNotes, measure_style, style_check, Shot,
+    validate_storyboard, apply_note, align_drop, duck_gain, qa_check,
+    Cast, CastMember, OFFERS, OFFERS_SOURCE, HOURLY_LADDER, quote)

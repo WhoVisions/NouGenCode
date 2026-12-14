@@ -41,6 +41,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 
 | Etubers Video Editing Full Course | timeline core: clip split/trim/ripple/speed, keyframe property animation, speed-ramp integral, aspect reframe w/ focal, blend modes, feathered masks, HSL grade, platform export presets | `timeline.py` | `Timeline().add(TimelineClip(...))`, `Transform().key('x',t,v)`, `SpeedRamp(pts).source_time_at(t)`, `reframe(1920,1080,'9:16')`, `blend_pixel('overlay',b,t)`, `mask_alpha('ellipse',w,h,feather=)`, `export_preset('tiktok')` |
 
+| Claude Video Editing (XdKJxgvN-yI) | director workflow: edit-room contract, stop-and-wait phase gates (no build before storyboard approved), measured style notes + whip detection, storyboard opening rules, note-fix single-shot targeting, music-drop alignment + ducking, QA checklist w/ re-transcript word diff, cast reference-sheet consistency, offers table | `director.py` | `Director().advance()`, `measure_style(shots)`, `validate_storyboard(shots)`, `apply_note(shots,id,note,changes)`, `qa_check(...)`, `Cast(...).scene_prompt(...)` |
+
 ## Usage
 
 ```python
@@ -60,4 +62,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 136 tests.
+`python3 -m unittest discover -s native/tests -t .` — 145 tests.

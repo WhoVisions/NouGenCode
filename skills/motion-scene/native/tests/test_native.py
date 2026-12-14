@@ -1227,3 +1227,101 @@ class TestTimeline(unittest.TestCase):
         self.assertGreater(tt.height, tt.width)
         self.assertEqual(export_preset("tiktok", fps=60).fps, 60)
         with self.assertRaises(ValueError): export_preset("bogus")
+
+from native.director import (EditRoom, Director, PHASES, measure_style,
+    style_check, Shot, validate_storyboard, apply_note, align_drop,
+    duck_gain, qa_check, Cast, CastMember, quote, OFFERS)
+
+class TestDirector(unittest.TestCase):
+    def test_edit_room(self):
+        r = EditRoom(contents={"input": ["raw.mp4"], "reference": ["ref.mp4"]})
+        v = r.validate()
+        self.assertTrue(v["ok"]); self.assertEqual(v["paths"]["output"], "edit-room/output")
+        bad = EditRoom(contents={"output": ["stale.mp4"]}).validate()
+        self.assertFalse(bad["ok"]); self.assertTrue(bad["warnings"])
+    def test_phase_gates(self):
+        d = Director()
+        self.assertEqual(d.phase, "transcript")
+        with self.assertRaises(ValueError): d.advance("build")  # no skipping
+        for _ in range(4): d.advance()          # -> notes
+        self.assertEqual(d.phase, "notes")
+        with self.assertRaises(ValueError): d.advance()  # not approved
+        d.answer("storyboard approved?", True)
+        d.advance(); d.advance()                # approved -> build
+        self.assertEqual(d.phase, "build")
+        d.advance()                             # qa
+        with self.assertRaises(ValueError): d.advance()  # qa not passed
+        d.pass_qa(); d.advance(); d.advance()
+        self.assertEqual(d.phase, "skill-save")
+        self.assertEqual(d.history, list(PHASES))
+    def test_style_measure(self):
+        # donor ad: 41s, 18 cuts, whip transitions 3-6 frames at 25fps
+        shots = [41 / 19] * 19
+        n = measure_style(shots, transition_frames=[3, 6, 12, 4], fps=25,
+                          palette=("#7C3AED",), font="Google Sans")
+        self.assertEqual(n.cuts, 18)
+        self.assertAlmostEqual(n.duration, 41.0)
+        self.assertAlmostEqual(n.cuts_per_min, 18 / 41 * 60)
+        self.assertEqual(n.whip_transitions, 3)
+        self.assertTrue(style_check(n, shots)["ok"])
+        self.assertFalse(style_check(n, [10.0, 10.0])["ok"])
+    def _board(self):
+        mk = lambda i, st, kind="shot", motion=0.8: Shot(
+            id=str(i), start=st, duration=2.0, visual="v", words="w",
+            transition="cut", sound="whoosh", motion=motion, kind=kind)
+        return [mk(1, 0), mk(2, 2), mk(3, 16, kind="big-hit")]
+    def test_storyboard_rules(self):
+        self.assertTrue(validate_storyboard(self._board())["ok"])
+        still = self._board(); still[0].motion = 0.0; still[1].motion = 0.1
+        # opening shot still moving? shot1 motion 0, shot2 starts at 2.0
+        self.assertIn("first 2 seconds must move",
+                      validate_storyboard(still)["violations"])
+        logo = self._board(); logo[0].kind = "logo"
+        self.assertIn("no logo intro", validate_storyboard(logo)["violations"])
+        nohit = self._board(); nohit[2].kind = "shot"
+        self.assertTrue(any("big hit" in x for x in
+                            validate_storyboard(nohit)["violations"]))
+        bare = self._board(); bare[1].sound = ""
+        self.assertIn("shot 2: missing sound",
+                      validate_storyboard(bare)["violations"])
+    def test_note_fix_targeting(self):
+        board = self._board()
+        out, reply = apply_note(board, "2", "text comes in too late",
+                                {"words": "fixed words"})
+        self.assertEqual(out[1].words, "fixed words")
+        self.assertIs(out[0], board[0]); self.assertIs(out[2], board[2])
+        self.assertEqual(reply["others_untouched"], 2)
+        with self.assertRaises(ValueError): apply_note(board, "99", "x", {})
+    def test_drop_and_duck(self):
+        a = align_drop(track_drop_at=30.0, big_moment_at=15.0)
+        self.assertEqual(a["offset"], -15.0); self.assertEqual(a["drop_lands_at"], 15.0)
+        g = duck_gain(voice_db=-12.0, under_db=14.0)
+        self.assertEqual(g["music_db"], -26.0)
+    def test_qa_check(self):
+        ok = qa_check(cut_frames_checked=9, cuts=9, integrated_lufs=-14.2,
+                      text_boxes=[(200, 200, 400, 80)],
+                      voice_words=["hello", "world"],
+                      final_words=["Hello", "world."])
+        self.assertTrue(ok["ok"], ok)
+        bad = qa_check(cut_frames_checked=3, cuts=9, integrated_lufs=-8.0,
+                       text_boxes=[(10, 10, 400, 80)], black_frames=2,
+                       voice_words=["hello", "missing", "world"],
+                       final_words=["hello", "world"])
+        self.assertFalse(bad["ok"]); self.assertEqual(bad["missing_words"], ["missing"])
+        self.assertEqual(len(bad["violations"]), 5)
+    def test_cast_consistency(self):
+        cast = Cast([CastMember("Sam", "tired office worker", "sam.png"),
+                     CastMember("Bit", "tiny robot, cyan face, no legs", "bit.png")],
+                    set_reference="office.png", style="flat cartoon")
+        p1 = cast.scene_prompt("s1", "Sam hires Bit")
+        self.assertIn("ref:sam.png", p1); self.assertIn("set ref:office.png", p1)
+        cast.scene_prompt("s2", "Bit works all night")
+        r = cast.remake_scene("s1", "Sam hires Bit, wider")
+        self.assertEqual(r["untouched"], ["s2"])
+        with self.assertRaises(ValueError): cast.remake_scene("s9", "x")
+    def test_offers(self):
+        q = quote("short-form-edit", 3)
+        self.assertEqual((q["low"], q["high"]), (180, 360))
+        self.assertEqual(OFFERS["brand-ad"]["low"], 470)
+        self.assertIn("unverified", q["source"])
+        with self.assertRaises(ValueError): quote("bogus")
