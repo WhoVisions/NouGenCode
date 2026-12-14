@@ -194,3 +194,19 @@ hooks let a lane arm the timer without touching OBS. Edge from reviews:
 displayed seconds can skip (timestamp-based update) — use Steady Second
 Increment for period timers when every second must show; not a speedrun
 timer. Test the zero-action with a 10s timer before showtime.
+
+## Live time: OBS Dynamic Delay (Exeldro)
+
+**Dynamic Delay** (obsproject.com/forum/resources/dynamic-delay.1035,
+v0.1.4, 4.41/5; last updated 2022 — verify on current OBS) is an effect
+filter that buffers a video source: hotkey slow-forward (0.5x), fast-
+forward (2x), backward (-1x), pause, skip begin/end, eased speed changes,
+optional text source showing %SPEED% / %TARGET% / %TIME%.
+
+NouGen use: live chopped-and-screwed / slow-mo replay on a camera, Eye
+feed, or game source, then speed up to catch live — the live cousin of
+the template's graph easing. Hard edges: **video only, audio is NOT
+delayed** (not a stream-delay/profanity tool; that is a different project,
+obsdelay.com), and the buffer is uncompressed frames — reviews report
+~4.5GB RAM for 5s and crashes above ~10s delay. Keep buffers short,
+budget RAM, test on the target build.
