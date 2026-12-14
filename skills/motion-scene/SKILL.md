@@ -77,7 +77,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Zoom to mouse | `zoom` | `ZoomFollow` smooth follow, deadzone, eased zoom, crop clamped covered |
 
-Full map + examples: `native/README.md`. Tests: 167, stdlib unittest:
+| AI editing pipeline | `aiedit` | four classes, motion library, VAD+mistake filter, arrange+hook, style/taste, automate loop, compute route |
+
+Full map + examples: `native/README.md`. Tests: 171, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces

@@ -74,3 +74,4 @@ from .ad import (AdPlan, AD_STEPS, GATE_CHOICES, ReferenceSheet,
 
 from .multisource import MultiSourceEffect, ShaderSpec, BLEND_MODES, BUILTIN_EFFECTS
 from .zoom import ZoomFollow
+from .aiedit import (classify, sources_needed, GraphicTemplate, MotionLibrary, Segment, vad_segments, filter_mistakes, arrange, StyleAnchor, AutomateLoop, compute_route)
