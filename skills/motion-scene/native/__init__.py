@@ -71,3 +71,5 @@ from .ad import (AdPlan, AD_STEPS, GATE_CHOICES, ReferenceSheet,
     build_scene_prompts, NO_TEXT_RULE, CaptionStyle, EditSpec,
     SIMPLE_TRANSITIONS, caption_fix, Draft, DRAFT_TRACKS, fix_route,
     save_style_skill, load_style_skill)
+
+from .multisource import MultiSourceEffect, ShaderSpec, BLEND_MODES, BUILTIN_EFFECTS

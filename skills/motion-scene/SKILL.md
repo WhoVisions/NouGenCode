@@ -73,7 +73,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Video stinger | `stinger` | `VideoStinger` alpha-required, swap frame, invalid-file state |
 
-Full map + examples: `native/README.md`. Tests: 161, stdlib unittest:
+| Two-source shader effect | `multisource` | `MultiSourceEffect` blend/luma/alpha-over, `ShaderSpec` built-in or custom |
+
+Full map + examples: `native/README.md`. Tests: 164, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces

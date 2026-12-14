@@ -21,6 +21,7 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 | FFmpeg Encoders (StreamFX) | codec/rate-control/GOP/preset/pixfmt profile -> argv | `encode.py` | `ffmpeg_args(profile,in,out)`, `validate` |
 | Motion Effect (CatxFish) | shared-element transition, per-axis easing, Bezier motion track | `motion.py` | `shared_element_transition(prev,next,t)`, `MotionTrack(...).state_at` |
 | Markdown Source | markdown -> house-themed HTML, hash change detection | `markdown.py` | `render_block(md)`, `MarkdownSource().update(md)` |
+| Multi Source Effect | two textures through one shader: blend modes, luma key, alpha-over, B offset, built-in/custom shader spec | `multisource.py` | `MultiSourceEffect(mode,amount).render(a,b)`, `ShaderSpec` |
 | Video Transition / Stinger Transition | alpha video over the cut, swap at a frame, invalid-file state, audio monitoring | `stinger.py` | `VideoStinger(path,fps,swap_frame).state_at(ms)/validate()` |
 | Browser Transition (Exeldro) | HTML stinger: swap point, track matte, event timeline, JS wiring | `stinger.py` | `Stinger(...).events/visible_scene/js_snippet` |
 | Draw (Exeldro) | telestration strokes: tools, lifespan fade, Chaikin smoothing, arrowheads, SVG overlay | `draw.py` | `Canvas().add(Stroke(pts,tool='arrow'))`, `svg_document(canvas,now,w,h)` |
