@@ -1413,3 +1413,119 @@ class TestGenerate(unittest.TestCase):
                         sync_points=[{"at_s": 99, "audio": "a",
                                       "visual": ""}])
         self.assertGreaterEqual(len(bad.validate()["violations"]), 3)
+
+from native.ad import (AdPlan, AD_STEPS, ReferenceSheet,
+    check_identity_anchor, SceneSpec, scene_prompt, build_scene_prompts,
+    NO_TEXT_RULE, CaptionStyle, EditSpec, caption_fix, Draft,
+    DRAFT_TRACKS, fix_route, save_style_skill, load_style_skill)
+
+IDENTITY = ("A handmade woven rattan basket with a braided rim and "
+            "two looped handles, warm honey color.")
+
+class TestAd(unittest.TestCase):
+    def test_plan_gates(self):
+        plan = AdPlan("basket", "one basket for every chapter of home",
+                      ["first apartment", "old couple close-up"])
+        self.assertEqual([s["step"] for s in plan.steps()],
+                         list(AD_STEPS))
+        # nothing made before its gate: choices unanswered
+        self.assertFalse(plan.can_make("reference-sheet"))
+        with self.assertRaises(ValueError):
+            plan.approve("reference-sheet")       # gate unanswered
+        plan.choose("reference-sheet", image_model="seedream-5.0",
+                    resolution="2K", aspect="16:9")
+        with self.assertRaises(ValueError):
+            plan.approve("scenes")                # out of order
+        plan.approve("reference-sheet")
+        self.assertTrue(plan.can_make("reference-sheet"))
+        self.assertFalse(plan.can_make("scenes"))
+    def test_reference_sheet(self):
+        sheet = ReferenceSheet("woven rattan basket", IDENTITY,
+                               source_photos=["a.jpg", "b.jpg", "c.jpg"])
+        self.assertTrue(sheet.validate()["ok"])
+        p = sheet.prompt()
+        for frag in ("front", "side", "high angle", "plain light gray",
+                     "braided rim"):
+            self.assertIn(frag, p)
+        thin = ReferenceSheet("basket", "a basket")
+        self.assertFalse(thin.validate()["ok"])
+    def test_scene_prompts_anchor(self):
+        sheet = ReferenceSheet("woven rattan basket", IDENTITY)
+        scenes = [SceneSpec("girl moves into first apartment",
+                            sound="door bumps the wall, footsteps"),
+                  SceneSpec("kids throw plushes in the basket"),
+                  SceneSpec("close-up of just the basket",
+                            duration_s=7)]
+        built = build_scene_prompts(scenes, sheet,
+                                    last_extra_reference="listing.jpg")
+        self.assertTrue(built["identity_anchor"]["ok"])
+        self.assertEqual(built["total_duration_s"], 27)
+        for s in built["scenes"]:
+            self.assertIn(IDENTITY, s["prompt"])       # verbatim anchor
+            self.assertIn("mid-action", s["prompt"])
+            self.assertIn("3 quick handheld shots", s["prompt"])
+            self.assertIn(NO_TEXT_RULE, s["prompt"])   # no baked text
+            self.assertEqual(s["references"][0], "reference-sheet")
+        self.assertIn("Sound: door bumps", built["scenes"][0]["prompt"])
+        # last scene also matches the listing photo
+        self.assertEqual(built["scenes"][-1]["references"],
+                         ["reference-sheet", "listing.jpg"])
+        # anchor check catches a prompt that dropped the identity
+        bad = check_identity_anchor(["a basket in a kitchen"], IDENTITY)
+        self.assertEqual(bad["missing_in_scenes"], [0])
+    def test_edit_spec(self):
+        spec = EditSpec(scene_order=[0, 1, 2, 3, 4],
+                        scene_durations=[10, 10, 10, 10, 7],
+                        hook_text="POV: the one thing that's been in "
+                                  "every home you've lived in",
+                        cta_text="Read and Rest — shop the link in bio")
+        self.assertTrue(spec.validate()["ok"], spec.validate())
+        tl = spec.timeline()
+        self.assertEqual(tl["total_s"], 47)
+        self.assertEqual(tl["hook"]["end_s"], 2.5)
+        self.assertEqual(tl["cta"]["start_s"], 44.0)   # last 3s
+        self.assertEqual(tl["vo"]["start_s"], 0.0)     # VO from t=0
+        self.assertLess(tl["music"]["gain_db"], tl["vo"]["gain_db"])
+        self.assertEqual(tl["music"]["fade_start_s"], 45.5)
+        loud = EditSpec([0], [10], music_gain_db=0,
+                        transitions=("whip-spin",),
+                        captions=CaptionStyle(background_box=True))
+        v = loud.validate()["violations"]
+        self.assertGreaterEqual(len(v), 3)
+    def test_caption_fix(self):
+        style = CaptionStyle(background_box=True)
+        cues = [{"start_ms": 0, "end_ms": 800, "text": "your first"},
+                {"start_ms": 850, "end_ms": 1600, "text": "place never"},
+                {"start_ms": 3000, "end_ms": 3800, "text": "feels like"},
+                {"start_ms": 3850, "end_ms": 4600, "text": "feels like"}]
+        out = caption_fix(style, cues)
+        self.assertFalse(out["style"].background_box)
+        self.assertAlmostEqual(out["style"].scale, 1.2)
+        self.assertEqual(out["gaps_closed"], 2)
+        # flicker gap extended shut; identical neighbours merged
+        self.assertEqual(out["cues"][0]["end_ms"], 850)
+        self.assertEqual(len(out["cues"]), 3)
+        self.assertEqual(out["cues"][-1]["end_ms"], 4600)
+        # a real pause is left alone
+        self.assertEqual(out["cues"][1]["end_ms"], 1600)
+    def test_draft_and_fix_route(self):
+        d = Draft()
+        for t in DRAFT_TRACKS:
+            d.add(t, {"item": t})
+        self.assertTrue(d.validate()["ok"])
+        with self.assertRaises(ValueError):
+            d.add("baked-text", {})
+        self.assertEqual(
+            fix_route("move the hook text to the top third")["route"],
+            "hand")
+        self.assertEqual(
+            fix_route("take the black boxes off all captions and make "
+                      "them bigger")["route"], "message")
+    def test_style_skill_roundtrip(self):
+        style = CaptionStyle(background_box=False, scale=1.2)
+        rec = save_style_skill("capcut-caption", style,
+                               fixes=["boxes off", "+20% size",
+                                      "flicker gaps closed"])
+        self.assertEqual(rec["kind"], "caption-style")
+        back = load_style_skill(rec)
+        self.assertEqual(back.as_dict(), style.as_dict())

@@ -65,3 +65,9 @@ from .generate import (classify as generate_classify, plan as generate_plan,
     allocate_compute, bon_vs_reasoning, RefSlot, compose_spec, edit_spec,
     seal_record, seal_encode, seal_decode, seal_verify, VideoSpec,
     REF_ROLES, CAMERA_MOVES)
+
+from .ad import (AdPlan, AD_STEPS, GATE_CHOICES, ReferenceSheet,
+    SHEET_VIEWS, check_identity_anchor, SceneSpec, scene_prompt,
+    build_scene_prompts, NO_TEXT_RULE, CaptionStyle, EditSpec,
+    SIMPLE_TRANSITIONS, caption_fix, Draft, DRAFT_TRACKS, fix_route,
+    save_style_skill, load_style_skill)

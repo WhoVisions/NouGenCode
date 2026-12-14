@@ -69,7 +69,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Generate image/video agentically | `generate` | `generate_plan(prompt,references=)` route search/code-render/compose/edit; `RefineLoop().step(scope)` local-edit/regen/tool-call; `allocate_compute(budget)` reasoning+tools compound, BoN saturates; `compose_spec` interleaved refs w/ roles; `edit_spec` preserve list; `seal_record/encode` provenance; `VideoSpec` count locks + native audio + sync |
 
-Full map + examples: `native/README.md`. Tests: 152, stdlib unittest:
+| Product ad from photos | `ad` | `AdPlan` plan-before-make gates; `ReferenceSheet` identity anchor verbatim; `EditSpec` hook 2.5s/CTA last 3s; `caption_fix` boxes off +20% flicker shut |
+
+Full map + examples: `native/README.md`. Tests: 159, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
@@ -88,5 +90,5 @@ Invariants reversed 2026-12-14 from Dave's donor set: Universal
 Motion-Graphics Scene Template; Exeldro 3D Effect, Source Switcher,
 Transition Table, Dynamic Delay, obs-shaderfilter; scaled Image
 Reaction; Ashmanix Countdown Timer; StreamFX/FreeFX transform + FFmpeg
-Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition; Instant Replay; Virtual Background by AISegment; Free LUTs; Streamlabs; Loudness Dock; The Power of SIMPLE Editing (YouTube pdLEHfkwgV8); Etubers Video Editing Full Course (YouTube NgrXxAPxmEY); Learn Claude Video Editing (YouTube XdKJxgvN-yI); Meta Muse Image and Muse Video (2026-07-07). Donors are sources of invariants, not
+Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition; Instant Replay; Virtual Background by AISegment; Free LUTs; Streamlabs; Loudness Dock; The Power of SIMPLE Editing (YouTube pdLEHfkwgV8); Etubers Video Editing Full Course (YouTube NgrXxAPxmEY); Learn Claude Video Editing (YouTube XdKJxgvN-yI); Meta Muse Image and Muse Video (2026-07-07). ChatGPT + CapCut AI ad workflow. Donors are sources of invariants, not
 dependencies.

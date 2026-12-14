@@ -45,6 +45,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 
 | Muse Image / Muse Video (Meta) | agentic generation plan (search/code-render/multi-ref/edit routing), self-refinement policy by defect scope, test-time compute allocation (reasoning+tools compound, BoN saturates), multi-reference compose spec, precise-edit preserve list, Content Seal provenance record, video spec w/ count locks + native audio + sync | `generate.py` | `generate_plan(prompt,references=)`, `RefineLoop().step(scope)`, `allocate_compute(budget)`, `compose_spec(parts)`, `edit_spec(...)`, `seal_record/seal_encode`, `VideoSpec(...).render_prompt()` |
 
+| ChatGPT + CapCut AI (RAPOrFZmtpU) | product-ad pipeline: plan-before-make gates (sheet -> scenes -> edit), reference sheet + identity description repeated verbatim as consistency anchor, mid-action scene prompts (3 handheld shots, sound line, no baked text), edit brief (VO t=0, music/scene under VO, 1.5s fade, hook 2.5s, CTA last 3s, captions 2-4 words no box), caption fix pass (boxes off, +20%, flicker gaps), editable draft tracks, style-skill save | `ad.py` | `AdPlan(...).choose/approve/can_make`, `build_scene_prompts(scenes,sheet)`, `EditSpec(...).timeline/validate`, `caption_fix(style,cues)`, `save_style_skill(name,style)` |
+
 ## Usage
 
 ```python
@@ -64,4 +66,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 152 tests.
+`python3 -m unittest discover -s native/tests -t .` — 159 tests.
