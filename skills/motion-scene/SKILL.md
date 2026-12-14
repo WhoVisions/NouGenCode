@@ -54,9 +54,11 @@ rings, depth particles: the surface renders what the state says.
 | Captions / karaoke | `captions` | `CaptionEngine(replacements,delay_ms).feed(text,is_final,now_ms)` mic-gated; interim replaces, final commits; `.srt()`; `slate_state` periods end slates, word-by-word reveal, centered |
 | Local captions + translation, no cloud | `vocal` | `pick_model(hardware,budget_ms,language_count)` Whisper ladder; `vad_segments(levels)` hangover/min/max; `merge_chunks` overlap dedupe + repetition collapse; `route_translation('en',['en','ht'])` Kreyol target; `VocalPipeline(...).feed_chunks` into `CaptionEngine` |
 | Transition defined as a scene | `stinger` | `SceneTransition([TransitionItem('title',text='{from_scene} -> {to_scene}: {custom}',enter,exit)]).state_at(t,context)` item alpha/phase + resolved text + gains; equal-power crossfade default (~0.707 midpoint), linear option; swap at transition_point |
+| Instant replay from rolling buffer | `replay` | `ReplayChoreography(buffer_seconds,replay_length_s,speed).timeline/state_at/trigger` mute windows, retrigger ignore/queue |
+| Virtual background / portrait matte | `segment` | `composite(fg,bg,matte)`; `blur_background`; `feather_matte`; `temporal_smooth`; `spill_suppress` |
 | Scene/source over LAN | `teleport` | `StreamDescriptor` + `encode_announce`; `pack_packet(seq,pts,payload)`; `Receiver(playout_delay_ms)` reorders, drops late/dup, counts loss; `bandwidth_mbps/headroom` before sending |
 
-Full map + examples: `native/README.md`. Tests: 86, stdlib unittest:
+Full map + examples: `native/README.md`. Tests: 99, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
@@ -75,5 +77,5 @@ Invariants reversed 2026-12-14 from Dave's donor set: Universal
 Motion-Graphics Scene Template; Exeldro 3D Effect, Source Switcher,
 Transition Table, Dynamic Delay, obs-shaderfilter; scaled Image
 Reaction; Ashmanix Countdown Timer; StreamFX/FreeFX transform + FFmpeg
-Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition. Donors are sources of invariants, not
+Encoders; obs-ghostscript; CatxFish Motion Effect; Markdown Source; Exeldro Browser Transition; Teleport; Exeldro Draw; Closed Captioning via Google Speech Recognition; LocalVocal; StreamUP Scene as Transition; Instant Replay; Virtual Background by AISegment. Donors are sources of invariants, not
 dependencies.
