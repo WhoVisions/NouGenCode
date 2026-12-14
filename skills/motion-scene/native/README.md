@@ -22,6 +22,7 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 | Motion Effect (CatxFish) | shared-element transition, per-axis easing, Bezier motion track | `motion.py` | `shared_element_transition(prev,next,t)`, `MotionTrack(...).state_at` |
 | Markdown Source | markdown -> house-themed HTML, hash change detection | `markdown.py` | `render_block(md)`, `MarkdownSource().update(md)` |
 | Browser Transition (Exeldro) | HTML stinger: swap point, track matte, event timeline, JS wiring | `stinger.py` | `Stinger(...).events/visible_scene/js_snippet` |
+| Teleport | LAN scene transport: discovery announce, sequenced frame packets, jitter buffer, bandwidth/headroom | `teleport.py` | `encode_announce(desc)`, `pack_packet(...)`, `Receiver(delay).insert/release`, `headroom(desc,link)` |
 
 ## Usage
 
@@ -42,4 +43,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 55 tests.
+`python3 -m unittest discover -s native/tests -t .` — 60 tests.

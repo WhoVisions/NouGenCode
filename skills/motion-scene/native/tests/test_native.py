@@ -345,3 +345,64 @@ class TestStinger(unittest.TestCase):
                 Stinger(transition_point=bad)
         with self.assertRaises(ValueError):
             Stinger(track_matte="bogus")
+
+from native.teleport import (StreamDescriptor, encode_announce,
+    decode_announce, pack_packet, unpack_packet, Receiver,
+    bandwidth_mbps, raw_bandwidth_mbps, headroom)
+class TestTeleport(unittest.TestCase):
+    def test_header_roundtrip(self):
+        pkt = pack_packet(42, 123456, b"frame-bytes", keyframe=True)
+        h, payload = unpack_packet(pkt)
+        self.assertEqual((h.seq, h.pts_ms, h.keyframe, h.payload_len),
+                         (42, 123456, True, 11))
+        self.assertEqual(payload, b"frame-bytes")
+        h2, _ = unpack_packet(pack_packet(43, 123489, b"x"))
+        self.assertFalse(h2.keyframe)
+        with self.assertRaises(ValueError):
+            unpack_packet(pkt[:-1])          # truncated payload
+        with self.assertRaises(ValueError):
+            unpack_packet(b"\x00\x01")       # shorter than header
+    def test_announce_roundtrip(self):
+        d = StreamDescriptor(name="eye-main", width=1280, height=720,
+                             fps=60, codec="hevc", bitrate_kbps=12000)
+        self.assertEqual(decode_announce(encode_announce(d)), d)
+        with self.assertRaises(ValueError):
+            decode_announce(b"XXXX\x01{}")   # bad magic
+        bad = bytearray(encode_announce(d)); bad[4] = 99
+        with self.assertRaises(ValueError):
+            decode_announce(bytes(bad))      # bad version
+    def test_jitter_reorder(self):
+        r = Receiver(playout_delay_ms=100)
+        for seq, pts in [(2, 66), (0, 0), (1, 33), (3, 99)]:
+            self.assertTrue(r.insert(seq, pts, bytes([seq])))
+        self.assertEqual(r.release(50), [])            # nothing due yet
+        out = r.release(200)
+        self.assertEqual([p[0] for p in out], [0, 1, 2, 3])
+        self.assertEqual(r.stats["released"], 4)
+        self.assertEqual(r.buffered, 0)
+    def test_late_duplicate_and_loss(self):
+        r = Receiver(playout_delay_ms=50)
+        r.insert(0, 0, b"a"); r.insert(2, 66, b"c")
+        self.assertFalse(r.insert(2, 66, b"c"))        # duplicate
+        out = r.release(200)                            # seq1 gap overdue
+        self.assertEqual([p[0] for p in out], [0, 2])
+        self.assertEqual(r.stats["lost"], 1)
+        self.assertFalse(r.insert(1, 33, b"b"))         # late arrival
+        self.assertEqual(r.stats["late"], 1)
+        self.assertEqual(r.stats["duplicates"], 1)
+        r2 = Receiver(playout_delay_ms=0)
+        r2.insert_packet(pack_packet(7, 0, b"k", keyframe=True))
+        self.assertEqual(r2.release(0)[0][3], True)
+    def test_bandwidth_math(self):
+        d = StreamDescriptor(name="s", bitrate_kbps=8000)
+        # 8 Mbps video + 2ch*48kHz*16bit = 1.536 Mbps audio
+        self.assertAlmostEqual(bandwidth_mbps(d), 9.536)
+        self.assertAlmostEqual(raw_bandwidth_mbps(d),
+                               1920*1080*30*12/1e6)
+        h = headroom(d, 1000)
+        self.assertTrue(h["fits"] and h["comfortable"])
+        self.assertAlmostEqual(h["headroom_mbps"], 990.464)
+        tight = headroom(StreamDescriptor(name="s", bitrate_kbps=900000), 1000)
+        self.assertTrue(tight["fits"]); self.assertFalse(tight["comfortable"])
+        over = headroom(StreamDescriptor(name="s", bitrate_kbps=2000000), 1000)
+        self.assertFalse(over["fits"])

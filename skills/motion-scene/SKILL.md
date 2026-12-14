@@ -1,6 +1,6 @@
 ---
 name: motion-scene
-description: Native motion engine + deterministic title scene. Reverse-engineered invariants as dependency-free Python (easing, 3D transform/corner-pin, audio reaction, source switching, transition routing, countdown, dynamic delay, adjustment pass, document sequencing, encoder profiles, shared-element motion, markdown source, HTML stinger) plus CONFIG-driven frame_state. Trigger phrases 'motion scene', 'title scene', 'motion template', 'animated title', 'chapter card', 'stat reveal', 'PNGTuber', 'countdown scene', 'slow-mo replay'.
+description: Native motion engine + deterministic title scene. Reverse-engineered invariants as dependency-free Python (easing, 3D transform/corner-pin, audio reaction, source switching, transition routing, countdown, dynamic delay, adjustment pass, document sequencing, encoder profiles, shared-element motion, markdown source, HTML stinger, LAN teleport transport) plus CONFIG-driven frame_state. Trigger phrases 'motion scene', 'title scene', 'motion template', 'animated title', 'chapter card', 'stat reveal', 'PNGTuber', 'countdown scene', 'slow-mo replay'.
 allowed-tools: Read, Write, Edit, Bash
 version: 2.0
 ---
@@ -50,6 +50,7 @@ rings, depth particles: the surface renders what the state says.
 | Animate item along a path | `motion` | `MotionTrack(start,dest,control_points,duration,mode).trigger/state_at` |
 | Markdown block on screen | `markdown` | `render_block(md)` house theme; `MarkdownSource.update` re-renders on hash change |
 | HTML scene as stinger | `stinger` | `Stinger(duration_ms,transition_point,track_matte).events/js_snippet` drives `__setProgress` |
+| Scene/source over LAN | `teleport` | `StreamDescriptor` + `encode_announce`; `pack_packet(seq,pts,payload)`; `Receiver(playout_delay_ms)` reorders, drops late/dup, counts loss; `bandwidth_mbps/headroom` before sending |
 
 Full map + examples: `native/README.md`. Tests: 55, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
