@@ -73,3 +73,4 @@ from .ad import (AdPlan, AD_STEPS, GATE_CHOICES, ReferenceSheet,
     save_style_skill, load_style_skill)
 
 from .multisource import MultiSourceEffect, ShaderSpec, BLEND_MODES, BUILTIN_EFFECTS
+from .zoom import ZoomFollow

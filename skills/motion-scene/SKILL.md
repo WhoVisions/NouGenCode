@@ -75,7 +75,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Two-source shader effect | `multisource` | `MultiSourceEffect` blend/luma/alpha-over, `ShaderSpec` built-in or custom |
 
-Full map + examples: `native/README.md`. Tests: 164, stdlib unittest:
+| Zoom to mouse | `zoom` | `ZoomFollow` smooth follow, deadzone, eased zoom, crop clamped covered |
+
+Full map + examples: `native/README.md`. Tests: 167, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces
