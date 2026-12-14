@@ -1,0 +1,42 @@
+# Native motion engine
+
+Invariants reversed from Dave's donor set, implemented as dependency-free
+Python: pure functions and deterministic state machines. No host app, no
+plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
+
+## Invariant map
+
+| Donor | Invariant | Module | API |
+|---|---|---|---|
+| Motion template | CONFIG -> frame state at t, 8 instruments | `scene.py` | `frame_state(Config(), t)` |
+| Graph editor | named easing tokens, stagger, spring, inertia | `easing.py` | `ease(name,t)`, `spring(t)`, `stagger(i,n,t)` |
+| 3D Effect / StreamFX transform | perspective/ortho/shear quad, corner-pin inverse | `transform3d.py` | `project_quad(...)`, `corner_pin_uv(pt,quad)` |
+| Image Reaction | level -> frame, threshold+hysteresis+hold | `reaction.py` | `Reaction(thresholds).update(level,now)` |
+| Source Switcher | rotation by time/hotkey/media-ended/random, fallback | `switcher.py` | `Switcher(...).tick/hotkey/media_ended()` |
+| Transition Table | scene-pair routing, priority, dead-entry audit | `transitions.py` | `TransitionTable.resolve/audit` |
+| Ashmanix Countdown | period/datetime, zero event once, scene switch | `countdown.py` | `Countdown(...).tick/display` |
+| Dynamic Delay | ring buffer, eased speed -1..2, skip, readout | `timedelay.py` | `TimeDelay.set_speed/tick/readout` |
+| obs-shaderfilter / FreeFX | grade, chromatic, scanlines, vignette, blur, bloom, mask, shadow | `adjustment.py` | functions on RGBA row lists |
+| obs-ghostscript | page sequence, nav events, pt->px at DPI | `document.py` | `Document.next/prev/goto/pixel_size` |
+| FFmpeg Encoders (StreamFX) | codec/rate-control/GOP/preset/pixfmt profile -> argv | `encode.py` | `ffmpeg_args(profile,in,out)`, `validate` |
+
+## Usage
+
+```python
+from native import Config, frame_state, Reaction, Switcher, Countdown
+state = frame_state(Config(title="EIGHT TROPHIES"), 0.65)   # deterministic
+avatar = Reaction(thresholds=(0.2,), hysteresis=0.05, hold=0.12)
+frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
+```
+
+## Surfaces
+
+- HTML scene renders `frame_state` (nougendesign #35 / #37 variants).
+- `encode.ffmpeg_args` renders frame sequences / streams (yuv420p house).
+- `shaders/nougen-adjustment.shader` is the GPU twin of `adjustment.py`.
+- Document rasterization (PDF -> pixels) is a surface concern;
+  `document.py` owns order, navigation, and size math.
+
+## Tests
+
+`python3 -m unittest discover -s native/tests -t .` — 34 tests.
