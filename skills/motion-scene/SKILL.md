@@ -81,7 +81,9 @@ rings, depth particles: the surface renders what the state says.
 
 | Free editor landscape | `editors` | qualify/rank/pick VSDC-Resolve, bonus disqualifiers |
 
-Full map + examples: `native/README.md`. Tests: 180, stdlib unittest:
+| Mobile editor basics | `mobile` | CTI, layers, split, join transitions, manual export |
+
+Full map + examples: `native/README.md`. Tests: 183, stdlib unittest:
 `python3 -m unittest discover -s native/tests -t .`
 
 ## Render surfaces

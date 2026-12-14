@@ -78,3 +78,4 @@ from .aiedit import (classify, sources_needed, GraphicTemplate, MotionLibrary, S
 from .editors import Editor, EDITORS, BONUS, pick as pick_editor, compare as compare_editors
 from .workflow import EditWorkflow, Beat, rough_cut_check, curate_sounds, render_path, variants
 from .taste import SHIFTS, task_split, Take, pick_take, flashy_audit, EditorsEye, friction_to_tool, editor_tier
+from .mobile import MobileProject, Clip as MobileClip, LAYERS, TOOLS, TRANSITIONS, ANIMATION_PRINCIPLES
