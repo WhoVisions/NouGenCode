@@ -35,4 +35,7 @@ from .segment import (composite, blur_background, feather_matte,
 from .lut import (LUT, less_red, less_green, less_blue, more_warm,
                   more_cold, more_vibrant, purple_grade_lut)
 
+from .alerts import (StreamEvent, AlertQueue, Labels, Moderation,
+                     Giveaway, StreamTarget, multistream)
+
 __all__ = [n for n in dir() if not n.startswith("_")]

@@ -33,6 +33,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 
 | Free LUTs (PuzzleAndy) | 3D LUT cube, trilinear apply, .cube parse/emit, cast removal, warm/cold, skin-safe vibrance, house purple baked | `lut.py` | `LUT.from_function(fn)`, `less_red()`, `more_vibrant()`, `purple_grade_lut()`, `.apply_image(img,intensity)` |
 
+| Streamlabs | alert queue priority/coalesce, labels + goal bar, chat moderation decisions, giveaway seeded draw, multistream uplink math | `alerts.py` | `AlertQueue().push/state_at`, `Labels().feed/goal_progress`, `Moderation().check`, `Giveaway(seed).draw`, `multistream(targets,uplink)` |
+
 ## Usage
 
 ```python
@@ -52,4 +54,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 106 tests.
+`python3 -m unittest discover -s native/tests -t .` — 112 tests.

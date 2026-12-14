@@ -905,3 +905,85 @@ class TestLUT(unittest.TestCase):
         self.assertTrue(px[2] < img[0][0][2] < graded[2])
         with self.assertRaises(ValueError):
             lut.apply_pixel(px, intensity=1.5)
+
+from native.alerts import (StreamEvent, AlertQueue, Labels, Moderation,
+                           Giveaway, StreamTarget, multistream)
+
+class TestAlerts(unittest.TestCase):
+    def test_queue_priority_and_duration(self):
+        q = AlertQueue(gap=0.5)
+        q.push(StreamEvent("follow", "a", ts=0))
+        q.push(StreamEvent("raid", "b", amount=200, ts=0))
+        st = q.state_at(0)
+        self.assertEqual(st["alert"].kind, "raid")     # priority first
+        self.assertAlmostEqual(st["progress"], 0.0)
+        st = q.state_at(5)                              # raid 10s
+        self.assertAlmostEqual(st["progress"], 0.5)
+        st = q.state_at(10.4)                           # gap after raid
+        self.assertIsNone(st["alert"])
+        st = q.state_at(10.5)
+        self.assertEqual(st["alert"].kind, "follow")
+        st = q.state_at(15)                             # follow 4s done
+        self.assertIsNone(st["alert"]); self.assertEqual(st["pending"], 0)
+    def test_follow_coalesce(self):
+        q = AlertQueue(coalesce_window=10)
+        q.push(StreamEvent("tip", "whale", amount=50, ts=0))
+        self.assertEqual(q.push(StreamEvent("follow", "a", ts=1)), "queued")
+        self.assertEqual(q.push(StreamEvent("follow", "b", ts=3)),
+                         "coalesced")
+        self.assertEqual(q.push(StreamEvent("follow", "c", ts=30)),
+                         "queued")                      # outside window
+        q.state_at(0)                                   # tip plays
+        st = q.state_at(8.5)                            # tip 8s + gap
+        self.assertEqual(st["alert"].kind, "follow")
+        self.assertEqual(st["count"], 2)
+    def test_labels_and_goal(self):
+        lab = Labels(goal_kind="tip", goal_target=100)
+        lab.feed(StreamEvent("follow", "a"))
+        lab.feed(StreamEvent("tip", "b", amount=30))
+        lab.feed(StreamEvent("tip", "c", amount=50))
+        lab.feed(StreamEvent("tip", "b", amount=30))    # b total 60 > c
+        lab.feed(StreamEvent("sub", "d"))
+        self.assertEqual(lab.latest_follower, "a")
+        self.assertEqual(lab.latest_tipper, "b")
+        self.assertEqual(lab.latest_subscriber, "d")
+        self.assertEqual(lab.top_tipper, ("b", 60))
+        goal = lab.goal_progress()
+        self.assertEqual(goal["current"], 110)
+        self.assertEqual(goal["fraction"], 1.0)
+        self.assertTrue(goal["reached"])
+    def test_moderation_actions(self):
+        mod = Moderation(banned_words=["scamword"])
+        self.assertEqual(mod.check("u", "hello chat")["action"], "allow")
+        r = mod.check("u", "get SCAMWORD here")
+        self.assertEqual(r["action"], "timeout")
+        self.assertEqual(r["seconds"], 600)
+        self.assertEqual(mod.check("u", "see evil.com now")["action"],
+                         "delete")
+        self.assertEqual(mod.check("u", "see evil.com", is_sub=True)
+                         ["action"], "allow")
+        self.assertEqual(mod.check("u", "THIS IS ALL CAPS SHOUTING")
+                         ["action"], "delete")
+        self.assertEqual(mod.check("u", "scamword", is_mod=True)["action"],
+                         "allow")
+    def test_giveaway_seeded_deterministic(self):
+        def run():
+            g = Giveaway(keyword="!enter", seed=42)
+            for u in ["a","b","c","d","e"]:
+                self.assertTrue(g.enter(u, "!enter please"))
+            self.assertFalse(g.enter("a", "!enter"))    # dedupe
+            self.assertFalse(g.enter("z", "hello"))     # no keyword
+            return g.draw(2), g.draw(1)
+        first, second = run(), run()
+        self.assertEqual(first, second)                 # seeded
+        self.assertEqual(len(set(first[0] + first[1])), 3)  # no repeats
+    def test_multistream_sum(self):
+        targets = [StreamTarget("twitch", 6000), StreamTarget("youtube", 6000),
+                   StreamTarget("kick", 4500)]
+        r = multistream(targets, uplink_mbps=40)
+        self.assertAlmostEqual(r["total_mbps"], 17. - 0.02, places=2)
+        self.assertTrue(r["fits"]); self.assertTrue(r["comfortable"])
+        tight = multistream(targets, uplink_mbps=18)
+        self.assertTrue(tight["fits"]); self.assertFalse(tight["comfortable"])
+        over = multistream(targets, uplink_mbps=10)
+        self.assertFalse(over["fits"])
