@@ -1113,3 +1113,117 @@ class TestEditing(unittest.TestCase):
         self.assertEqual(kinds.count("impact"), 2)
         self.assertEqual(kinds.count("riser"), 1)  # none into t=0
         self.assertIn("ambience", kinds)
+
+from native.timeline import (Clip as TimelineClip, Timeline, KeyframeTrack,
+    Transform, SpeedRamp, reframe, mirror_point, blend_pixel, blend_image,
+    BLEND_MODES, mask_alpha, hsl_adjust_pixel, export_preset,
+    EXPORT_PRESETS)
+from native.encode import validate as encode_validate
+
+class TestTimeline(unittest.TestCase):
+    def test_clip_math_and_split(self):
+        c = TimelineClip("a", start=2, duration=4, source_in=10, speed=2)
+        self.assertEqual(c.end, 6); self.assertEqual(c.source_out, 18)
+        self.assertEqual(c.source_time_at(3), 12)
+        self.assertIsNone(c.source_time_at(6))
+        l, r = c.split(4)
+        self.assertEqual((l.duration, r.start, r.source_in), (2, 4, 14))
+        self.assertEqual(l.source_out, r.source_in)  # seamless
+        with self.assertRaises(ValueError): c.split(2)
+    def test_trim_and_speed(self):
+        c = TimelineClip("a", start=0, duration=4, source_in=0, speed=1)
+        t = c.trim(head=1, tail=1)
+        self.assertEqual((t.start, t.duration, t.source_in), (1, 2, 1))
+        fast = c.with_speed(2, keep="source")
+        self.assertEqual(fast.duration, 2)
+        self.assertEqual(c.with_speed(2).source_out, 8)
+        with self.assertRaises(ValueError): c.trim(head=4)
+    def test_timeline_ops(self):
+        tl = Timeline()
+        a = tl.add(TimelineClip("a", 0, 2)); b = tl.add(TimelineClip("b", 2, 3))
+        d = tl.add(TimelineClip("d", 7, 1))
+        self.assertEqual(tl.duration, 8)
+        self.assertEqual(tl.gaps(), [(5, 7)])
+        self.assertEqual(tl.clip_at(2.5).name, "b")
+        l, r = tl.split_at(3)
+        self.assertEqual((l.duration, r.duration), (1, 2))
+        self.assertIsNone(tl.split_at(6))  # in the gap
+        tl.ripple_delete(l)
+        self.assertEqual(tl.clip_at(2.5).name, "b")  # r shifted to 2
+        self.assertEqual(tl.duration, 7)
+        over = Timeline([[TimelineClip("x", 0, 3), TimelineClip("y", 2, 3)]])
+        self.assertEqual(len(over.overlaps()), 1)
+    def test_keyframes(self):
+        tr = KeyframeTrack("opacity")
+        tr.add(0, 0.0); tr.add(2, 1.0, interp="hold"); tr.add(4, 0.5)
+        self.assertEqual(tr.value_at(-1), 0.0)
+        self.assertEqual(tr.value_at(1), 0.5)      # linear midpoint
+        self.assertEqual(tr.value_at(3), 1.0)      # hold
+        self.assertEqual(tr.value_at(99), 0.5)
+        ez = KeyframeTrack("scale"); ez.add(0, 1, interp="ease-out-expo"); ez.add(1, 2)
+        self.assertGreater(ez.value_at(0.5), 1.9)  # expo front-loaded
+        tf = Transform(); tf.key("x", 0, 0); tf.key("x", 1, 100)
+        st = tf.state_at(0.5)
+        self.assertEqual(st["x"], 50); self.assertEqual(st["opacity"], 1.0)
+        with self.assertRaises(ValueError): KeyframeTrack("bogus")
+    def test_speed_ramp(self):
+        ramp = SpeedRamp([(0, 1.0), (2, 3.0), (4, 1.0)])
+        self.assertEqual(ramp.speed_at(1), 2.0)
+        self.assertEqual(ramp.speed_at(99), 1.0)
+        # integral 0..2: avg speed 2 * 2s = 4; 0..4 adds avg 2*2=4
+        self.assertAlmostEqual(ramp.source_time_at(2), 4.0)
+        self.assertAlmostEqual(ramp.source_time_at(4), 8.0)
+        self.assertAlmostEqual(ramp.timeline_duration(8.0), 4.0, places=4)
+        const = SpeedRamp([(0, 0.5)])
+        self.assertAlmostEqual(const.source_time_at(10), 5.0)
+    def test_reframe_and_mirror(self):
+        x, y, w, h = reframe(1920, 1080, "9:16")
+        self.assertAlmostEqual(w / h, 9 / 16); self.assertEqual(h, 1080)
+        self.assertAlmostEqual(x, (1920 - w) / 2)
+        x2, _, w2, _ = reframe(1920, 1080, "9:16", focal=(0.0, 0.5))
+        self.assertEqual(x2, 0.0)  # clamped to edge
+        _, y3, w3, h3 = reframe(1080, 1920, "16:9")
+        self.assertEqual(w3, 1080); self.assertAlmostEqual(h3, 607.5)
+        self.assertEqual(reframe(1000, 1000, "1:1"), (0.0, 0.0, 1000.0, 1000.0))
+        self.assertEqual(mirror_point(10, 20, 100, 50), (90, 20))
+    def test_blend_modes(self):
+        base, top = (128, 64, 255, 255), (128, 128, 128, 255)
+        self.assertEqual(blend_pixel("normal", base, top)[:3], (128, 128, 128))
+        self.assertEqual(blend_pixel("multiply", (255, 255, 255, 255), top)[:3], top[:3])
+        self.assertEqual(blend_pixel("multiply", (0, 0, 0, 255), top)[:3], (0, 0, 0))
+        self.assertEqual(blend_pixel("screen", (0, 0, 0, 255), top)[:3], top[:3])
+        self.assertEqual(blend_pixel("overlay", (128, 128, 128, 255), top)[:3], (128, 128, 128))
+        self.assertEqual(blend_pixel("difference", base, base)[:3], (0, 0, 0))
+        half = blend_pixel("normal", (0, 0, 0, 255), (200, 200, 200, 255), opacity=0.5)
+        self.assertEqual(half[:3], (100, 100, 100))
+        img = blend_image("screen", [[base]], [[top]])
+        self.assertEqual(img[0][0][3], 255)
+        with self.assertRaises(ValueError): blend_pixel("bogus", base, top)
+    def test_masks(self):
+        g = mask_alpha("rect", 10, 10, rect=(2, 2, 6, 6))
+        self.assertEqual(g[5][5], 1.0); self.assertEqual(g[0][0], 0.0)
+        e = mask_alpha("ellipse", 21, 21, rect=(0, 0, 21, 21))
+        self.assertEqual(e[10][10], 1.0); self.assertEqual(e[0][0], 0.0)
+        f = mask_alpha("rect", 10, 10, rect=(2, 2, 6, 6), feather=4)
+        self.assertTrue(0.0 < f[1][5] < 1.0)  # soft edge
+        inv = mask_alpha("rect", 10, 10, rect=(2, 2, 6, 6), invert=True)
+        self.assertEqual(inv[5][5], 0.0); self.assertEqual(inv[0][0], 1.0)
+    def test_hsl(self):
+        red = (255, 0, 0, 255)
+        self.assertEqual(hsl_adjust_pixel(red), red)
+        green = hsl_adjust_pixel(red, hue_shift=120)
+        self.assertEqual(green, (0, 255, 0, 255))
+        grey = hsl_adjust_pixel(red, saturation=0)
+        self.assertEqual(grey[0], grey[1]); self.assertEqual(grey[1], grey[2])
+        dark = hsl_adjust_pixel((200, 200, 200, 255), lightness=-0.2)
+        self.assertLess(dark[0], 200)
+    def test_export_presets(self):
+        for name in EXPORT_PRESETS:
+            p = export_preset(name)
+            self.assertEqual(encode_validate(p), [], name)
+            self.assertEqual(p.pixel_format, "yuv420p")
+        yt, tt = export_preset("youtube"), export_preset("tiktok")
+        self.assertGreater(yt.width, yt.height)
+        self.assertGreater(tt.height, tt.width)
+        self.assertEqual(export_preset("tiktok", fps=60).fps, 60)
+        with self.assertRaises(ValueError): export_preset("bogus")

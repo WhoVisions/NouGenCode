@@ -39,6 +39,8 @@ plugins — surfaces (HTML scene, ffmpeg, a live compositor) consume state.
 
 | SIMPLE Editing (YouTube pdLEHfkwgV8) | shot-sequence hook (equal cuts, one action), music-first BPM grid + dip scene-changes + cut snapping, 3-chapter plan (2-3 songs each), one-click grade LUT presets, capture checklist, sound-design layer | `editing.py` | `shot_sequence(clips)`, `beat_grid(bpm,dur)`, `find_dips(energy)`, `chapter_plan(chapters)`, `grade_preset('cinematic')`, `capture_checklist(flags)`, `sound_layer(cuts)` |
 
+| Etubers Video Editing Full Course | timeline core: clip split/trim/ripple/speed, keyframe property animation, speed-ramp integral, aspect reframe w/ focal, blend modes, feathered masks, HSL grade, platform export presets | `timeline.py` | `Timeline().add(TimelineClip(...))`, `Transform().key('x',t,v)`, `SpeedRamp(pts).source_time_at(t)`, `reframe(1920,1080,'9:16')`, `blend_pixel('overlay',b,t)`, `mask_alpha('ellipse',w,h,feather=)`, `export_preset('tiktok')` |
+
 ## Usage
 
 ```python
@@ -58,4 +60,4 @@ frame = avatar.update(level=0.5, now=12.0)                  # -> 1 (talking)
 
 ## Tests
 
-`python3 -m unittest discover -s native/tests -t .` — 126 tests.
+`python3 -m unittest discover -s native/tests -t .` — 136 tests.

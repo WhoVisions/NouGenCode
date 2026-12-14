@@ -48,3 +48,9 @@ from .editing import (Clip, shot_sequence, beat_grid, find_dips,
                       sound_layer, SOUND_KINDS)
 
 __all__ = [n for n in dir() if not n.startswith("_")]
+
+from .timeline import (Clip as TimelineClip, Timeline, Keyframe,
+                      KeyframeTrack, Transform, SpeedRamp, reframe,
+                      mirror_point, ASPECTS, blend_pixel, blend_image,
+                      BLEND_MODES, mask_alpha, hsl_adjust_pixel,
+                      hsl_adjust_image, export_preset, EXPORT_PRESETS)
