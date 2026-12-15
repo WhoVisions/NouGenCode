@@ -83,3 +83,4 @@ from .designloop import analyze_reference, CriticPanel, CharacterSheet, HACKS, a
 from .museedit import PlantedTest, detect_callouts, safe_placement, punch_ins, grade as grade_edit
 from .pipeline import STEPS, SKILLS as PIPELINE_SKILLS, Department, Orchestrator, rough_cut, audio_polish, color_grade, graphics_layer, synth_sfx, sfx_level, bake_preset, style_sample, bridge_reconnect, export_once
 from .voedit import fix_yaml_description, cut_list, caption_chunks, tighten_pauses, sound_rules, frame_check, mistakes_log
+from .documentary import intake, rank_topics, Topic, script_budget, Beat, beat_sheet, source_visual, check_images, time_beats, packaging, credits, self_check
