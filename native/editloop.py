@@ -116,3 +116,56 @@ def model_council(assignments):
                     "one renders the new version",
             "claims_basis": "role strengths donor-reported, "
                             "unverified"}
+
+def loop_budget(scores, threshold=85, max_versions=5):
+    """Tightened gate: cap versions, detect regression, stop
+    burning renders when scores plateau below the gate."""
+    if not scores:
+        raise ValueError("loop needs at least one scored version")
+    if max_versions < 1:
+        raise ValueError("max_versions positive")
+    for s in scores:
+        if not 0 <= s <= 100:
+            raise ValueError("score 0-100")
+    best = max(scores)
+    regressed = len(scores) > 1 and scores[-1] < scores[-2]
+    plateau = (len(scores) >= 3 and best < threshold
+               and max(scores[-3:]) - min(scores[-3:]) <= 2)
+    if best >= threshold:
+        verdict = "ship best version"
+    elif len(scores) >= max_versions:
+        verdict = "budget spent: human taste call, no more renders"
+    elif plateau:
+        verdict = "plateau below gate: change template/direction, not another render"
+    elif regressed:
+        verdict = "regressed: revert to best version before iterating"
+    else:
+        verdict = "iterate"
+    return {"versions": len(scores), "best": best,
+            "threshold": threshold, "regressed": regressed,
+            "plateau": plateau, "verdict": verdict}
+
+def edit_packet(reference, differences, tools, sources,
+                assignments, own_direction=""):
+    """One ready/not-ready packet joining every gate; missing
+    pieces named, never silently waived."""
+    parts = {
+        "stack": simple_stack(tools),
+        "template": template_from_past(reference, differences),
+        "media": media_access(sources),
+        "council": model_council(assignments),
+        "style": style_blend([reference], own_direction),
+    }
+    blockers = []
+    if not parts["stack"]["ready"]:
+        blockers.append("no editing tool")
+    if not differences:
+        blockers.append("no differences named: template copy risk")
+    if parts["media"]["missing"]:
+        blockers.append(f"media doors missing {parts['media']['missing']}")
+    if not parts["council"]["ready"]:
+        blockers.append("council needs >=2 roles assigned")
+    if not parts["style"]["ready"]:
+        blockers.append("no own direction: style is a copy")
+    return {"ready": not blockers, "blockers": blockers,
+            "parts": parts}

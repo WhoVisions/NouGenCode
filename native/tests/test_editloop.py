@@ -1,3 +1,4 @@
+from native import editloop
 from native.editloop import (simple_stack, template_from_past,
     self_watch_gate, chunk_recording, media_access, style_blend,
     render_plan, model_council, DONOR_CLAIMS_UNVERIFIED)
@@ -39,3 +40,20 @@ def test_render_and_council_and_claims():
                        "overlays": "model-b", "cuts": "model-c"})
     assert m["ready"] and "unverified" in m["claims_basis"]
     assert "GPT-6.3 Astra visual understanding" in DONOR_CLAIMS_UNVERIFIED
+
+def test_loop_budget_ship():
+    assert "ship" in editloop.loop_budget([70, 88])["verdict"]
+def test_loop_budget_plateau():
+    r = editloop.loop_budget([70, 71, 70])
+    assert r["plateau"] and "plateau" in r["verdict"]
+def test_loop_budget_regression_and_cap():
+    assert editloop.loop_budget([80, 72])["regressed"]
+    assert "budget spent" in editloop.loop_budget([60,65,70,75,80])["verdict"]
+def test_edit_packet_ready():
+    r = editloop.edit_packet("ref.mp4", ["new topic"], ["editor"],
+        ["human-audio","human-content","generative"],
+        {"visual-understanding":"a","cuts":"b"}, own_direction="purple grade")
+    assert r["ready"], r["blockers"]
+def test_edit_packet_blockers_named():
+    r = editloop.edit_packet("ref.mp4", [], [], ["generative"], {})
+    assert not r["ready"] and len(r["blockers"]) >= 4
