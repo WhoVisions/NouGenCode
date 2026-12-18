@@ -227,3 +227,44 @@ def extend_with_source(next_beat, source_image=None, seconds=30):
     plan["source_image"] = source_image
     plan["references_allowed"] = bool(source_image)
     return plan
+
+# --- third donor: full workflow test (Dave, 2026-12-17, oZsSCkbYPYs) ---
+# Sheet discipline: plain outfit, no logos/lettering/jewelry/watch,
+# empty hands — every detail is a thing the model must repeat.
+# Location plates: lived-in detail, no people/hands in plate.
+# Name the camera: friend's phone / documentary / action cam / news
+# helicopter decides real-footage vs CGI. Control modes: directed
+# plans beats+camera, locked invents nothing. Edit keeps everything
+# unmentioned: stays-list first, ONE change, sound swaps with subject.
+# Extend returns only new footage; chain from newest extension and
+# repeat camera/light/character line to hide seams.
+
+SHEET_RULES = ("plain outfit, no patterns", "no logos or lettering",
+               "no jewelry, no watch", "empty hands",
+               "max quality: sheet errors copy into every shot")
+PLATE_RULES = ("lived-in detail: crumbs, folded towel, scratches",
+               "no people, no hands in plate",
+               "describe camera: lens, ISO grain for night")
+CAMERAS = ("friend's phone handheld", "documentary camera",
+           "action camera", "news helicopter", "handheld vlog")
+CONTROL_MODES = ("directed", "locked")
+
+def edit_plan(stays, change, at_second=None, sound_swap=None):
+    if not stays:
+        raise ValueError("edit needs a stays-list: unmentioned is kept")
+    if not change.strip():
+        raise ValueError("edit needs exactly one change")
+    prompt = "Keep " + ", ".join(stays) + f". Change only: {change}."
+    if at_second is not None:
+        prompt += f" The change happens at {at_second} seconds."
+    if sound_swap:
+        prompt += f" Sound: {sound_swap}."
+    return {"prompt": prompt, "control": "locked"}
+
+def extend_chain(base_seconds, extensions):
+    """Chain from newest extension; total unbroken take length."""
+    total = base_seconds + sum(extensions)
+    return {"total_seconds": total, "clips": 1 + len(extensions),
+            "seam_line": "same camera, light, sound, and character "
+                         "exactly as before",
+            "rule": "extend the extension, never the original again"}

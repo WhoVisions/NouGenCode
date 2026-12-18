@@ -73,3 +73,13 @@ def test_reference_tags_and_extend_source():
     assert reference_tag("Image", 1) == "@Image1"
     assert reference_tag("Audio", 2) == "@Audio2"
     assert extend_with_source("John walks off", "john-sheet.webp")["references_allowed"]
+
+from native.musevideo import edit_plan, extend_chain
+def test_edit_stays_first_one_change():
+    e = edit_plan(["the walk", "the vendor", "the handover"],
+                  "snowy Christmas evening, breath fogs", sound_swap="fairy-light ambience")
+    assert e["prompt"].startswith("Keep the walk")
+    assert "Change only" in e["prompt"]
+def test_extend_chain_35s():
+    c = extend_chain(15, [10, 10])
+    assert c["total_seconds"] == 35 and c["clips"] == 3
