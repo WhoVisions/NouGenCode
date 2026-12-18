@@ -130,3 +130,74 @@ def batch_plan(scenes):
         "qa_gates": list(QA_GATES),
         "cost_basis": "donor-reported 1 credit/sec, unverified live",
     }
+
+# --- second donor: real face/voice test (Dave, 2026-12-17, QpdAcudxnKs) ---
+# New invariants: character sheet beats one photo; positive direction
+# only; write what the person DOES, not how they feel; same reference
+# trio every shot for consistency; split long scenes into 10s clips so
+# a failure redoes one clip, not the scene; no voice reference means
+# the model invents one (accent included).
+
+MIN_SECONDS = 4
+REFERENCE_TRIO = ("face-sheet", "set-picture", "voice-sample")
+CHARACTER_SHEET = ("front", "side", "back", "laughing", "surprised",
+                   "trying-not-to-laugh")
+COPY_AUDIO_LINE = "Copy the audio exactly without any changes."
+FEELING_WORDS = ("happy", "sad", "angry", "nervous", "excited",
+                 "tries not to laugh", "feels", "emotional")
+
+QA_GATES_2 = ("counting-skips", "invented-accent-no-voice-ref",
+              "head-scale", "ignored-action", "extra-action",
+              "wardrobe-swap", "set-drift-between-clips",
+              "action-count-wrong", "hands-on-edit")
+
+
+def character_sheet(subject):
+    """One photo is not a reference; a sheet is."""
+    return {"subject": subject, "views": list(CHARACTER_SHEET),
+            "rule": "front/side/back plus expressions, every shot"}
+
+
+def direction_check(prompt):
+    """Positive direction, action not feeling. Returns violations."""
+    p = prompt.lower()
+    bad = [w for w in FEELING_WORDS if w in p]
+    if "don't" in p or "do not" in p or "no " in p.split(".")[0]:
+        bad.append("negative-direction: say what to see, not what not to")
+    return bad
+
+
+def micro_action(feeling, actions):
+    """Replace a feeling note with playable micro-actions."""
+    if not actions:
+        raise ValueError("a feeling note needs micro-actions to play")
+    return ". ".join(a.rstrip(".") for a in actions) + "."
+
+
+def split_scene(total_seconds, clip_seconds=10):
+    """Long scene -> short clips: more usable takes, redo one failure."""
+    if clip_seconds < MIN_SECONDS or clip_seconds > MAX_SECONDS:
+        raise ValueError("clip length outside 4-30s model range")
+    clips, left = [], total_seconds
+    while left > 0:
+        take = min(clip_seconds, left)
+        if take < MIN_SECONDS and clips:
+            clips[-1] += take
+            break
+        clips.append(take)
+        left -= take
+    return clips
+
+
+def shot_packet(face_sheet, set_picture, voice_sample):
+    """Same three references every shot: consistency is a packet,
+    not a hope. Missing voice = invented voice, flagged."""
+    packet = {"face-sheet": face_sheet, "set-picture": set_picture,
+              "voice-sample": voice_sample}
+    warnings = []
+    if not voice_sample:
+        warnings.append("no voice reference: model invents voice/accent")
+    if not face_sheet:
+        warnings.append("no face sheet: identity drifts")
+    return {"packet": packet, "warnings": warnings,
+            "copy_audio_line": COPY_AUDIO_LINE if voice_sample else None}

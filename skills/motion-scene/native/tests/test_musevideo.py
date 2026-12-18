@@ -37,3 +37,29 @@ def test_mri_batch_math():
     assert plan["credits"] == 1320
     assert plan["seedance_credits"] == 9240
     assert plan["errors"] == []
+
+from native.musevideo import (character_sheet, direction_check, micro_action,
+                              split_scene, shot_packet, COPY_AUDIO_LINE)
+
+def test_character_sheet_not_one_photo():
+    sheet = character_sheet("John Rouse")
+    assert sheet["views"][:3] == ["front", "side", "back"]
+    assert "trying-not-to-laugh" in sheet["views"]
+
+def test_action_not_feeling():
+    assert direction_check("He tries not to laugh.")
+    assert direction_check("Press lips together. Breathe through nose.") == []
+    note = micro_action("tries not to laugh",
+                        ["Press your lips together",
+                         "Let one corner of your mouth escape",
+                         "Recover before they notice"])
+    assert "corner" in note
+
+def test_split_30_into_3x10():
+    assert split_scene(30) == [10, 10, 10]
+    assert split_scene(22 * 60) == [10] * 132
+
+def test_shot_packet_voice_warning():
+    assert shot_packet("sheet", "dock", None)["warnings"]
+    ok = shot_packet("sheet", "dock", "chyron-voice.wav")
+    assert ok["warnings"] == [] and ok["copy_audio_line"] == COPY_AUDIO_LINE
