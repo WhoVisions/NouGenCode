@@ -97,3 +97,29 @@ def test_look_needs_both_halves():
     assert look_packet("handheld tracking, anamorphic", ["plate1"])["ready"]
     assert look_packet("", [])["missing"] == ["prompt structure", "reference plates"]
     assert "unverified" in DONOR_CREDIT_CLAIMS["basis"]
+
+from native.musevideo import (flaw_direction, prompt_guide_packet,
+    ugc_label_gate, draft_ladder, story_bible, director_stage,
+    duplex_contract, DONOR_CLAIMS_UNVERIFIED)
+def test_directed_flaws_sell_realism():
+    s = flaw_direction(["camera-operator-late", "subject-mid-swallow"])
+    assert "beat late" in s and "swallowing" in s
+    try:
+        flaw_direction(["random-glitch"]); assert False
+    except ValueError: pass
+def test_ugc_label_gate_blocks_unlabeled():
+    assert not ugc_label_gate("ugc", labeled=False)["ship"]
+    assert ugc_label_gate("ugc", labeled=True)["ship"]
+    assert ugc_label_gate("documentary", labeled=False)["ship"]
+def test_draft_ladder_and_bible_and_stage():
+    d = draft_ladder(30)
+    assert d["full_usd"] == 2.40 and d["draft_usd"] == 0.48
+    assert "unverified" in d["fraction_basis"]
+    assert story_bible(["John"], ["dock"], "purple grade")["ready"]
+    assert story_bible([], [], "")["missing"]
+    assert director_stage(["John"], "golden hour", ["push-in"])["camera_path"]
+def test_duplex_and_guide_and_claims_labeled():
+    assert duplex_contract(interrupt=True)["warnings"]
+    assert not duplex_contract(interrupt=True, tested_live=True)["warnings"]
+    assert "budget 3" in prompt_guide_packet("guide", "dog reveal")["expected_generations"]
+    assert "GPT-6.3 Astra" in DONOR_CLAIMS_UNVERIFIED

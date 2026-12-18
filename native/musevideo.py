@@ -317,3 +317,89 @@ def look_packet(prompt_structure, plates):
         missing.append("reference plates")
     return {"ready": not missing, "missing": missing,
             "plates": list(plates)}
+
+# --- fifth donor: AI News flood week (Dave, 2026-12-18, shv234jzvXY) ---
+# ALL model/product claims donor-unverified: GPT-6.3 Astra, Skydive,
+# Gemini Live/Duplex/Helium, GPT Live 1.2, GenSpark Media Studio,
+# Claude QuickWrite, Arena ranking. Invariants only:
+# Realism tells: lip-sync strongest yet; audio still uncanny (barely-
+# audible AI vibe); background figure lips leak the speaker's line.
+# Directed flaws sell realism: camera operator late reacting, zoom
+# screw-up, subject mid-swallow when line starts — imperfection is
+# directed, not accidental. Prompt-guide workflow: feed a proven
+# prompt guide to a model, state desired beat, model writes prompt,
+# one-generation result (donor-reported). UGC realism = scam surface:
+# labeling gate before any product/UGC-style clip ships. Draft-preview
+# cost ladder generalized native: cheap low-res draft (~20% claim)
+# approves shot before full-price render. Story bible: characters/
+# environments/style locked in one doc feeding every generation.
+# 3D director stage: position characters, set lighting, draw camera
+# path before generation. Duplex contract: interrupt + gesture-stop
+# must be explicit, tested live, never assumed from demo.
+
+REALISM_TELLS = ("audio-uncanny-vibe", "background-lip-leak",
+                 "lip-sync-strongest-yet")
+DIRECTED_FLAWS = ("camera-operator-late", "zoom-screw-up",
+                  "subject-mid-swallow", "reactive-reframe")
+DONOR_CLAIMS_UNVERIFIED = ("GPT-6.3 Astra", "Skydive", "Gemini Live 1",
+    "Gemini Live Duplex 1", "Gemini Helium", "GPT Live 1.2",
+    "GenSpark Media Studio", "Claude QuickWrite", "Arena #1 ranking")
+
+def flaw_direction(flaws):
+    """Directed imperfection lines for the prompt; unknown flaw rejected."""
+    bad = [f for f in flaws if f not in DIRECTED_FLAWS]
+    if bad:
+        raise ValueError(f"unknown directed flaw {bad}: mean it or drop it")
+    lines = {"camera-operator-late": "camera operator reacts a beat late",
+             "zoom-screw-up": "zoom overshoots then corrects",
+             "subject-mid-swallow": "subject still swallowing as line starts",
+             "reactive-reframe": "handheld reframe chases the action"}
+    return ". ".join(lines[f] for f in flaws) + ("." if flaws else "")
+
+def prompt_guide_packet(guide, beat):
+    """Guide + desired beat -> model writes prompt; one-gen is a
+    donor claim, plan a redo budget anyway."""
+    if not guide.strip() or not beat.strip():
+        raise ValueError("guide and beat both required")
+    return {"guide": guide, "beat": beat,
+            "instruction": "write the generation prompt from this guide",
+            "expected_generations": "1 donor-reported, budget 3"}
+
+def ugc_label_gate(kind, labeled):
+    """UGC-realism clips are a scam surface: no label, no ship."""
+    if kind in ("ugc", "product", "testimonial") and not labeled:
+        return {"ship": False,
+                "reason": "unlabeled UGC realism: scam-risk gate"}
+    return {"ship": True, "reason": "labeled or non-UGC"}
+
+def draft_ladder(seconds, draft_fraction=0.20):
+    """Cheap draft approves shot; full price only for best version.
+    Fraction donor-reported (480p preview), generalized native."""
+    full = usd_cost(seconds)
+    return {"draft_usd": round(full * draft_fraction, 2),
+            "full_usd": full, "fraction_basis": "donor-reported, unverified",
+            "rule": "approve at draft, render full once"}
+
+def story_bible(characters, environments, style):
+    """One locked doc feeds every generation: consistency source."""
+    missing = [n for n, v in (("characters", characters),
+               ("environments", environments), ("style", style)) if not v]
+    return {"ready": not missing, "missing": missing,
+            "characters": list(characters),
+            "environments": list(environments), "style": style}
+
+def director_stage(characters, lighting, camera_path):
+    """3D stage spec before generation: placement, light, drawn path."""
+    if not camera_path:
+        raise ValueError("director stage needs a drawn camera path")
+    return {"characters": list(characters), "lighting": lighting,
+            "camera_path": list(camera_path),
+            "rule": "stage first, generate second"}
+
+def duplex_contract(interrupt=False, gesture_stop=False, tested_live=False):
+    """Interrupt/gesture are contracts to test live, not demo facts."""
+    warnings = []
+    if (interrupt or gesture_stop) and not tested_live:
+        warnings.append("duplex claim untested live: demo != contract")
+    return {"interrupt": interrupt, "gesture_stop": gesture_stop,
+            "tested_live": tested_live, "warnings": warnings}
