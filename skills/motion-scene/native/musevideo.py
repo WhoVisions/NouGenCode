@@ -201,3 +201,29 @@ def shot_packet(face_sheet, set_picture, voice_sample):
         warnings.append("no face sheet: identity drifts")
     return {"packet": packet, "warnings": warnings,
             "copy_audio_line": COPY_AUDIO_LINE if voice_sample else None}
+
+# --- official Meta page, Dave 2026-12-17 (Dec 16 2026 announcement) ---
+# Muse Video 2 $0.08/second input+output video; Muse Image 2
+# $0.01/image. References inline as @Image/@Audio; extend can add a
+# source image to bring a character back (donor video said no extra
+# references on extend — official page supersedes); first/last frame
+# control; rough 3D in, finished shot out; storyboard sheet to film.
+# Agent skill guide: dev.meta.ai/docs/skills/muse-video-2-guide.md
+# (fetch blocked from this VM 2026-12-17, contents unverified).
+
+USD_PER_SECOND = 0.08
+USD_PER_IMAGE = 0.01
+
+def usd_cost(seconds, images=0):
+    return round(seconds * USD_PER_SECOND + images * USD_PER_IMAGE, 2)
+
+def reference_tag(kind, index):
+    if kind not in ("Image", "Audio", "Video"):
+        raise ValueError("reference kind must be Image, Audio, or Video")
+    return f"@{kind}{index}"
+
+def extend_with_source(next_beat, source_image=None, seconds=30):
+    plan = extend_prompt(next_beat, seconds)
+    plan["source_image"] = source_image
+    plan["references_allowed"] = bool(source_image)
+    return plan

@@ -63,3 +63,13 @@ def test_shot_packet_voice_warning():
     assert shot_packet("sheet", "dock", None)["warnings"]
     ok = shot_packet("sheet", "dock", "chyron-voice.wav")
     assert ok["warnings"] == [] and ok["copy_audio_line"] == COPY_AUDIO_LINE
+
+from native.musevideo import usd_cost, reference_tag, extend_with_source
+def test_official_pricing_mri():
+    assert usd_cost(1320) == 105.60      # full 22-min pilot
+    assert usd_cost(240) == 19.20        # prologue
+    assert usd_cost(10, images=4) == 0.84
+def test_reference_tags_and_extend_source():
+    assert reference_tag("Image", 1) == "@Image1"
+    assert reference_tag("Audio", 2) == "@Audio2"
+    assert extend_with_source("John walks off", "john-sheet.webp")["references_allowed"]
