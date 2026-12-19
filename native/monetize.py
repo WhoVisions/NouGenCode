@@ -152,3 +152,127 @@ OUTLIER_HUNT_2026_12_18 = {
     "basis": "lane-reported 2026-12-18, not independently verified; "
              "report at workspace/youtube-outlier-system/HUNT-2026-12-18.md "
              "(lane side), tail candidates unfinished"}
+
+# --- Creator masterclass donor (EwVfILFo1wQ, reversed 2026-12-18) ---
+# Invariants only; no course/workbook/Stan/BSP touched. Claims donor-unverified.
+CREATOR_PHASES = {
+    "build": "foundations: brand clarity, positioning, profile, owned list; "
+             "skipping it starves scale",
+    "scale": "growth content: research, packaging, hooks, cadence, analytics",
+    "profit": "monetization: platform pay, digital products, brand collabs",
+    "order": ["build", "scale", "profit"],
+    "rule": "most want scale first; without build, scale has nothing to "
+            "convert",
+}
+STRATEGIES = {
+    "niche": {"rotate": "content pillars (subtopics)",
+              "speed": "fastest (donor claim)",
+              "proper": "who it is for + what content + how it helps; a bare "
+                        "industry word is a category, not a niche"},
+    "audience": {"rotate": "one particular person's interests",
+                 "speed": "medium (donor claim)",
+                 "proper": "pick one person, many topics positioned for them; "
+                           "algorithms read human behavior"},
+    "identity": {"rotate": "life pillars / recurring interests",
+                 "speed": "slowest (donor claim)",
+                 "proper": "you are the niche, but strategy still required; "
+                           "posting whatever you want is the trap"},
+}
+PLATFORM_FIT = {
+    "instagram": {"embedding": "account-level: whole account assigned one "
+                               "topic (donor claim)",
+                  "strategy": "niche required; lifestyle mix starves the "
+                              "embedding",
+                  "form": "vertical short-form reels",
+                  "strength": "batch creators, coaches/educators, brand "
+                              "collabs, digital products",
+                  "pay": "platform monetization weak (donor claim)"},
+    "tiktok": {"embedding": "per-video: each video categorized separately "
+                            "(donor claim)",
+               "strategy": "any: niche, audience, or identity",
+               "form": "vertical short-form, casual face-to-camera",
+               "strength": "testing/testing niches, casual creators, shop/"
+                           "live/affiliates",
+               "pay": "decent platform options (donor claim)"},
+    "youtube": {"embedding": "search + homepage; SEO carries non-niche "
+                             "strategies",
+                "strategy": "any, with SEO understood",
+                "form": "long-form home; packaging per video",
+                "strength": "die-hard community, best platform pay "
+                            "(donor claim)",
+                "pay": "slowest growth, best pay (donor claim)"},
+}
+PLATFORM_PAIRING = {
+    "focus": "one platform for strategy/effort at the start; repurpose "
+             "elsewhere only with spare capacity",
+    "best_pair": ["tiktok", "youtube"],
+    "pair_method": "short-form tests on TikTok, repurpose as Shorts, "
+                   "long-form versions on YouTube, direct viewers across",
+    "weak_pair": ["instagram", "youtube"],
+    "weak_reason": "IG short-form audience rarely converts to long-form "
+                   "(donor observation, unverified)",
+    "gut_check": "pick the platform you consume on and want to be named "
+                 "for (the YouTuber / the TikToker)",
+}
+def platform_strategy_fit(strategy, platform):
+    s, p = strategy.lower(), platform.lower()
+    if s not in STRATEGIES or p not in PLATFORM_FIT:
+        return {"fit": False, "reason": "unknown strategy/platform"}
+    if p == "instagram" and s != "niche":
+        return {"fit": False, "reason": "IG account embedding needs one "
+                "topic; " + s + " mix will not embed (donor claim)"}
+    return {"fit": True, "platform": PLATFORM_FIT[p],
+            "strategy": STRATEGIES[s]}
+def brand_brainstorm(known_for=None, content=None, who=None,
+                     dream_brands=None):
+    """Three questions; dream brands as fallback clarity source."""
+    answers = {"known_for": known_for, "content": content, "who": who}
+    missing = [k for k, v in answers.items() if not v]
+    return {"answers": answers, "missing": missing,
+            "ready": not missing,
+            "fallback": None if not missing else
+                "name dream brands and create content those brands would "
+                "want to see" if not dream_brands else
+                {"dream_brands": dream_brands,
+                 "rule": "create in alignment with those brands"},
+            "horizons": ["1 year", "3-5 years",
+                         "podcast-intro test: how are you introduced"],
+            "advice_probe": "ask people close to you what they would come "
+                            "to you for advice on",
+            "rule": "brainstorm is a starting point, not final; act "
+                    "without full clarity, clarity follows action"}
+def positioning(audience, result, method_or_timeframe, verb="help",
+                cta=None, nameplate=None):
+    """Unique edge: I help [audience] achieve [result] through "
+    [method/timeframe]. Bio = unique edge + CTA to somewhere owned."""
+    edge = f"I {verb} {audience} achieve {result} through " \
+           f"{method_or_timeframe}"
+    return {"unique_edge": edge, "cta": cta,
+            "cta_rule": "lead to somewhere owned (email list); platforms "
+                        "can disappear overnight",
+            "nameplate": nameplate,
+            "nameplate_rule": "bold name field is the search surface: put "
+                              "the term the audience searches (e.g. "
+                              "'content creator tips'); on TikTok it is "
+                              "also the comment byline",
+            "bio_rule": "bio is about who should follow and why, not "
+                        "about you; email visible if brand collabs wanted",
+            "limits": {"instagram_bio_chars": 150,
+                       "tiktok_bio_chars": 80},
+            "youtube_note": "profile matters less; viewers land on a "
+                            "video, so title/thumbnail packaging carries "
+                            "positioning"}
+DONOR_CLAIMS_MASTERCLASS = {
+    "source": "EwVfILFo1wQ creator masterclass transcript, "
+              "Dave-uploaded 2026-12-18",
+    "claims": ["100k IG followers in <6 months (students)",
+               "YouTube monetized in 3 months (students)",
+               "creator economy $250B 2025 to $480B+ 2027 (Goldman "
+               "Sachs per donor)",
+               "bio change alone brought followers in 24h (student)",
+               "one email replaced a corporate job (student, 2020)",
+               "reel rates $3,000/$3,500/$7,000/$10,000 examples",
+               "IG pays ~5 cents on millions of views (rhetorical)"],
+    "verified": False,
+    "note": "all donor-reported, none independently verified; no course, "
+            "workbook, Stan, Canva, or BSP touched"}
