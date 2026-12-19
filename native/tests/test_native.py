@@ -1549,3 +1549,24 @@ class TestChannelGrowthDonor(unittest.TestCase):
         self.assertFalse(u["ready_to_go_public"])
         self.assertEqual(watch_hours_math(5)["views_needed"], 48000)
         self.assertEqual(watch_hours_math(4)["views_needed"], 60000)
+    def test_title_pattern_money_time_constraint(self):
+        from native.monetize import title_pattern, receipts_rule
+        t = title_pattern("How My Faceless Channel Made $300/day in "
+                          "2 Weeks (Claude Only)")
+        self.assertTrue(t["ready"]); self.assertEqual(t["score"], 3)
+        g = title_pattern("How to grow a YouTube channel with AI")
+        self.assertFalse(g["ready"]); self.assertIn("money", g["missing"])
+        self.assertTrue(receipts_rule(True, "tracker-ledger")
+                        ["ship_as_fact"])
+        r = receipts_rule(False)
+        self.assertFalse(r["ship_as_fact"])
+        self.assertEqual(r["label"], "unverified")
+    def test_outlier_hunt_labeled_unverified(self):
+        from native.monetize import OUTLIER_HUNT_2026_12_18, outlier_score
+        h = OUTLIER_HUNT_2026_12_18
+        self.assertFalse(h["verified"])
+        c = h["clean_outlier"]
+        self.assertLess(c["subs_before_estimate"], 10_000)
+        self.assertTrue(outlier_score(c["views"],
+                                      c["subs_before_estimate"])
+                        ["outlier"])

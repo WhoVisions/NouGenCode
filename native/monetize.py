@@ -90,3 +90,65 @@ DONOR_CLAIMS_AUTOMATION = {"monetization_days": 3, "earning_days": "~6-7",
     "avd_minutes": 5, "video_minutes": 12, "impressions": 400_000,
     "search_pct": 17, "hashtag_views": 6000, "verified": False,
     "basis": "donor-reported on screen, not independently verified"}
+
+# --- Outlier hunt 2026-12-18 (Dave pasted lane report 21:11 EST) ---
+# View/sub numbers below are lane-reported, NOT independently verified here.
+# Pattern across winners: money number + timeframe + constraint.
+# Generic how-to loses; specific receipts win.
+import re as _re
+_MONEY = _re.compile(r"\$\s?[\d,]+(?:\.\d+)?\s*(?:/\s*day|per\s+(?:day|client|month|week)|/mo|k\b)?", _re.I)
+_TIME = _re.compile(r"\b(?:in\s+)?\d+\s*(?:hours?|days?|weeks?|months?|minutes?)\b|\b(?:overnight|in a week|in a month)\b", _re.I)
+_CONSTRAINT = _re.compile(r"\b(?:only|faceless|claude|with a 9-?5|no\s+\w+|without\s+\w+|zero[- ]cost|free)\b", _re.I)
+def title_pattern(title):
+    """Gate: money number + timeframe + constraint, all three present."""
+    money = _MONEY.search(title or "")
+    time = _TIME.search(title or "")
+    constraint = _CONSTRAINT.search(title or "")
+    parts = {"money": money.group(0).strip() if money else None,
+             "timeframe": time.group(0).strip() if time else None,
+             "constraint": constraint.group(0).strip() if constraint else None}
+    missing = [k for k, v in parts.items() if not v]
+    return {"title": title, "parts": parts, "score": 3 - len(missing),
+            "missing": missing, "ready": not missing,
+            "rule": "money number + timeframe + constraint "
+                    "($300/day + 2 weeks + Claude only); "
+                    "generic how-to loses, specific receipts win"}
+def receipts_rule(has_receipts, source=None):
+    """A money claim ships only with receipts behind it, else labeled."""
+    return {"ship_as_fact": bool(has_receipts), "source": source,
+            "label": None if has_receipts else "unverified",
+            "rule": "specific receipts win; no receipt = label unverified, "
+                    "never present lane/donor numbers as measured",
+            "unfair_version": "real fleet + real Tracker ledger + real "
+                              "timeframe: show the agent fleet's actual "
+                              "daily cost ledger on camera; nobody else "
+                              "can, because nobody else is running one"}
+OUTLIER_HUNT_2026_12_18 = {
+    "clean_outlier": {"channel": "George Clicks",
+        "title": "How My Faceless Channel Made $300/day in 2 Weeks "
+                 "(Claude Only)",
+        "views": 613_524, "subs_now": 18_300, "subs_gained_32d": 9_300,
+        "subs_before_estimate": 9_000,
+        "note": "~9k before growth = under the 10k gate; idea did the "
+                "work, not the audience (estimate derived from "
+                "lane-reported figures)"},
+    "deeper_band": [
+        {"channel": "Economy Media", "views": 4_120_000, "subs": 142_000,
+         "views_per_sub": 29,
+         "title": "How AI Became More Expensive Than The Workers It "
+                  "Replaced"},
+        {"channel": "Zubair Trabzada", "views": 503_000,
+         "title": "The TRUTH About Selling AI Automations to Businesses"},
+        {"channel": "Patrick Dang", "views": 369_000,
+         "note": "AI money at night, even with a 9-5"},
+        {"channel": "Sanji Nai-Chien", "views": 296_000, "subs": None,
+         "note": "faceless channel, $120/day, built in 2 hours; "
+                 "subs unverified"},
+        {"channel": "vidIQ", "views": 307_000,
+         "note": "faceless channel YouTube won't demonetize; the "
+                 "originality gate is itself a proven topic"}],
+    "pattern": "money number + timeframe + constraint",
+    "verified": False,
+    "basis": "lane-reported 2026-12-18, not independently verified; "
+             "report at workspace/youtube-outlier-system/HUNT-2026-12-18.md "
+             "(lane side), tail candidates unfinished"}
