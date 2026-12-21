@@ -1,0 +1,183 @@
+"""Native Markdown Source invariants.
+
+Provenance: OBS Forum markdown-source.1764 (Exeldro obs-markdown).
+Donor not downloaded/copied/installed; behaviour reversed natively.
+Markdown -> HTML for a browser/overlay source, styled by CSS.
+Text mode (typed, live) or file mode (.md on disk, updates on save,
+e.g. an Obsidian vault task list). GFM tables/strikethrough/tasklists.
+"""
+from __future__ import annotations
+import hashlib, html, math, os, re
+from dataclasses import dataclass, field
+
+DEFAULT_CSS = "body{margin:0;background:transparent;color:#fff;font-family:system-ui,sans-serif} ul.task-list{list-style:none;padding-left:0}"
+THEMES = {
+ "tasklist": "body{margin:0;background:transparent;color:#fff;font:600 28px system-ui} ul.task-list{list-style:none;padding-left:0} li.done{opacity:.55;text-decoration:line-through}",
+ "lower": "body{margin:0;background:rgba(10,10,18,.72);color:#fff;font:700 32px system-ui;padding:12px 18px;border-left:6px solid #39ff6a}",
+ "news": "body{margin:0;background:transparent;color:#fff;font:600 26px system-ui} h1{font-size:40px} a{color:#39ff6a}",
+ "plain": DEFAULT_CSS,
+}
+_DANGEROUS = re.compile(r"<\s*(script|iframe|object|form)\b[^>]*>.*?</\s*\1\s*>|<\s*(?:embed|script|iframe)\b[^>]*>", re.I|re.S)
+_EVENT = re.compile(r"\son\w+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I)
+_JSURL = re.compile(r"(href|src)\s*=\s*([\"'])\s*javascript:[^\"']*\2", re.I)
+
+def sanitize_html(raw: str) -> tuple[str, list[str]]:
+    notes=[]
+    out=_DANGEROUS.sub("", raw)
+    if out!=raw: notes.append("removed dangerous element")
+    out2=_EVENT.sub("", out)
+    if out2!=out: notes.append("removed event handler")
+    out3=_JSURL.sub(r"\1=\2#\2", out2)
+    if out3!=out2: notes.append("neutralised javascript: url")
+    return out3, notes
+
+def _inline(text: str, base_dir: str|None=None) -> str:
+    # code spans first, protected
+    codes=[]
+    def stash(m):
+        codes.append(html.escape(m.group(1))); return f"\x00{len(codes)-1}\x00"
+    text=re.sub(r"`([^`]+)`", stash, text)
+    # raw html passthrough (sanitized later at document level) - escape rest
+    parts=re.split(r"(<[^>]+>)", text)
+    out=[]
+    for p in parts:
+        if p.startswith("<") and p.endswith(">"):
+            out.append(p); continue
+        p=html.escape(p)
+        p=re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", lambda m: _img(m,base_dir), p)
+        p=re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2">\1</a>', p)
+        p=re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", p)
+        p=re.sub(r"__([^_]+)__", r"<strong>\1</strong>", p)
+        p=re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", p)
+        p=re.sub(r"~~([^~]+)~~", r"<del>\1</del>", p)
+        out.append(p)
+    s="".join(out)
+    for i,c in enumerate(codes): s=s.replace(f"\x00{i}\x00", f"<code>{c}</code>")
+    return s
+
+def _img(m, base_dir):
+    alt,src=m.group(1),m.group(2)
+    if base_dir and not re.match(r"^(https?:|data:|file:|/)", src):
+        src="file://"+os.path.join(base_dir, src)
+    return f'<img alt="{alt}" src="{src}">'
+
+def render_markdown(md: str, base_dir: str|None=None) -> str:
+    md,_=sanitize_html(md)
+    lines=md.replace("\r\n","\n").split("\n"); out=[]; i=0
+    while i<len(lines):
+        line=lines[i]
+        if line.startswith("```"):
+            lang=line[3:].strip(); buf=[]; i+=1
+            while i<len(lines) and not lines[i].startswith("```"):
+                buf.append(lines[i]); i+=1
+            i+=1
+            cls=f' class="language-{html.escape(lang)}"' if lang else ""
+            out.append(f"<pre><code{cls}>{html.escape(chr(10).join(buf))}</code></pre>"); continue
+        if not line.strip(): i+=1; continue
+        m=re.match(r"^(#{1,6})\s+(.*)$", line)
+        if m: out.append(f"<h{len(m.group(1))}>{_inline(m.group(2),base_dir)}</h{len(m.group(1))}>"); i+=1; continue
+        if re.match(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$", line): out.append("<hr>"); i+=1; continue
+        if line.lstrip().startswith(">"):
+            buf=[]
+            while i<len(lines) and lines[i].lstrip().startswith(">"):
+                buf.append(re.sub(r"^\s*>\s?","",lines[i])); i+=1
+            out.append(f"<blockquote>{render_markdown(chr(10).join(buf),base_dir)}</blockquote>"); continue
+        # table: header | sep
+        if "|" in line and i+1<len(lines) and re.match(r"^\s*\|?[\s:|-]+\|?\s*$", lines[i+1]) and "-" in lines[i+1]:
+            def cells(r): return [c.strip() for c in r.strip().strip("|").split("|")]
+            head=cells(line); aligns=[]
+            for c in cells(lines[i+1]):
+                aligns.append("center" if c.startswith(":") and c.endswith(":") else "right" if c.endswith(":") else "left")
+            i+=2; rows=[]
+            while i<len(lines) and "|" in lines[i] and lines[i].strip():
+                rows.append(cells(lines[i])); i+=1
+            th="".join(f'<th style="text-align:{aligns[j] if j<len(aligns) else "left"}">{_inline(c,base_dir)}</th>' for j,c in enumerate(head))
+            trs="".join("<tr>"+"".join(f'<td style="text-align:{aligns[j] if j<len(aligns) else "left"}">{_inline(c,base_dir)}</td>' for j,c in enumerate(r))+"</tr>" for r in rows)
+            out.append(f"<table><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table>"); continue
+        # lists (task / ul / ol), one level + indent nesting flattened with level class
+        if re.match(r"^\s*([-*+]|\d+[.)])\s+", line):
+            items=[]; ordered=bool(re.match(r"^\s*\d+[.)]\s+", line)); task=False
+            while i<len(lines) and re.match(r"^\s*([-*+]|\d+[.)])\s+", lines[i]):
+                raw=lines[i]; indent=len(raw)-len(raw.lstrip())
+                body=re.sub(r"^\s*([-*+]|\d+[.)])\s+","",raw)
+                tm=re.match(r"^\[([ xX])\]\s+(.*)$", body)
+                if tm:
+                    task=True; done=tm.group(1).lower()=="x"
+                    # native fix: checkbox replaces bullet, never bullet+checkbox
+                    items.append(f'<li class="task{" done" if done else ""}" data-level="{indent//2}"><input type="checkbox" disabled{" checked" if done else ""}> {_inline(tm.group(2),base_dir)}</li>')
+                else:
+                    items.append(f'<li data-level="{indent//2}">{_inline(body,base_dir)}</li>')
+                i+=1
+            tag="ol" if ordered and not task else "ul"
+            cls=' class="task-list"' if task else ""
+            out.append(f"<{tag}{cls}>"+"".join(items)+f"</{tag}>"); continue
+        # paragraph (join until blank/block)
+        buf=[line]; i+=1
+        while i<len(lines) and lines[i].strip() and not re.match(r"^(#{1,6}\s|```|\s*([-*+]|\d+[.)])\s+|\s*>)", lines[i]):
+            buf.append(lines[i]); i+=1
+        out.append(f"<p>{_inline(' '.join(buf),base_dir)}</p>")
+    body, _ = sanitize_html("\n".join(out))
+    return body
+
+@dataclass
+class MarkdownSource:
+    mode: str = "text"            # text | file
+    text: str = ""
+    path: str|None = None
+    css: str = ""
+    css_path: str|None = None
+    theme: str = "plain"
+    width: int = 800
+    height: int = 600
+    auto_size: bool = False
+    _hash: str = field(default="", repr=False)
+    _css_hash: str = field(default="", repr=False)
+    version: int = 0
+
+    def _read(self):
+        if self.mode=="file":
+            if not self.path: raise ValueError("file mode needs path")
+            with open(self.path, encoding="utf-8") as f: return f.read()
+        return self.text
+    def _css(self):
+        if self.css_path:
+            with open(self.css_path, encoding="utf-8") as f: return f.read()
+        return self.css or THEMES.get(self.theme, DEFAULT_CSS)
+    def poll(self) -> bool:
+        """True if content/css changed since last render (file save / typing)."""
+        h=hashlib.sha256(self._read().encode()).hexdigest()
+        ch=hashlib.sha256(self._css().encode()).hexdigest()
+        changed=(h!=self._hash or ch!=self._css_hash)
+        if changed: self._hash,self._css_hash=h,ch; self.version+=1
+        return changed
+    def estimate_size(self, md: str) -> tuple[int,int]:
+        # deterministic host hint for resize-to-content; host measures real DOM
+        plain=re.sub(r"[#>*`_~\[\]()|-]","",md)
+        longest=max((len(l) for l in plain.split("\n")), default=0)
+        lines=sum(max(1, math.ceil(len(l)/max(1,self.width//14))) for l in plain.split("\n") if l.strip())
+        return min(self.width, max(120, longest*14+24)), max(40, lines*34+24)
+    def render(self) -> dict:
+        md=self._read(); css=self._css()
+        self.poll()
+        base=os.path.dirname(os.path.abspath(self.path)) if self.mode=="file" and self.path else None
+        body=render_markdown(md, base)
+        w,h=self.estimate_size(md) if self.auto_size else (self.width,self.height)
+        doc=(f"<!doctype html><html><head><meta charset='utf-8'>"
+             f"<style id='obsBrowserCustomStyle'>{css}</style></head>"
+             f"<body>{body}</body></html>")
+        return {"html":doc,"body":body,"css":css,"width":w,"height":h,
+                "version":self.version,"mode":self.mode,
+                "events":["setMarkdownHtml","setMarkdownCss"]}
+    def diagnostics(self) -> list[str]:
+        d=[]
+        if self.mode=="file" and (not self.path or not os.path.exists(self.path)): d.append("file missing")
+        if self.css_path and not os.path.exists(self.css_path): d.append("css file missing")
+        if self.theme not in THEMES and not self.css and not self.css_path: d.append(f"unknown theme {self.theme}")
+        if self.width<=0 or self.height<=0: d.append("non-positive size")
+        _,notes=sanitize_html(self._read()) if self.mode=="text" else ("",[])
+        d+=notes
+        return d
+
+def preset(name: str, **kw) -> MarkdownSource:
+    if name not in THEMES: raise ValueError(f"unknown preset {name}")
+    return MarkdownSource(theme=name, auto_size=(name in ("tasklist","lower")), **kw)
