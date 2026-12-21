@@ -90,3 +90,37 @@ if __name__=="__main__":
     fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()
     print(f"{len(fns)}/{len(fns)} passed")
+
+# --- web-api-ts-sdk amendment ---
+from web_api_client import WebApiClient, SdkConfig, ApiError
+def fake_client(responses):
+    calls=[]
+    def fetch(url, init):
+        calls.append(url); return responses.pop(0)
+    c=WebApiClient.with_user_authorization("cid","https://localhost:3000")
+    c.config=SdkConfig(fetch=fetch); c.tokens=TokenSet(access="tok",expires_at=9e18)
+    return c,calls
+def test_client_credentials_server_only():
+    try: WebApiClient.with_client_credentials("c","s",server_side=False); assert False
+    except PermissionError: pass
+    assert "s3cret" not in repr(WebApiClient.with_client_credentials("c","s3cret",server_side=True))
+def test_redirect_gate():
+    try: WebApiClient.with_user_authorization("c","http://evil.example"); assert False
+    except ValueError: pass
+def test_typed_endpoint_and_hooks():
+    seen=[]; c,calls=fake_client([(200,{},{"item":{"name":"x"}})])
+    c.config.before_request=lambda u,i: seen.append(u)
+    assert c.currently_playing()["item"]["name"]=="x" and seen and "currently-playing" in calls[0]
+def test_429_retry_after():
+    c,calls=fake_client([(429,{"Retry-After":"0"},{}),(200,{},{"ok":1})])
+    assert c.profile()=={"ok":1} and len(calls)==2
+def test_401_refresh_retry():
+    c,calls=fake_client([(401,{},{}),(200,{},{"ok":2})])
+    c.tokens=TokenSet(access="old",refresh="r",expires_at=9e18)
+    c.refresh_fn=lambda t: TokenSet(access="new",refresh="r",expires_at=9e18)
+    assert c.queue()=={"ok":2}
+def test_search_validation_and_paginate():
+    c,_=fake_client([(200,{},{"items":[2],"next":None})])
+    try: c.search("  "); assert False
+    except ValueError: pass
+    assert list(c.paginate({"items":[1],"next":"https://api.spotify.com/v1/x"}))==[1,2]

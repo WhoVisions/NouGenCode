@@ -91,3 +91,11 @@ reversed native, no code copied, nothing installed.
   ads preflight vs OpenAPI paths + attribution gate, campaign
   draft-by-default, launch approval + budget cap. No spend automated.
 Tests: test_flags_auth.py 20/20 (suite total 47/47 with now-playing).
+
+## Web API TS SDK (2026-12-20)
+Provenance: spotify/spotify-web-api-ts-sdk README, reversed native.
+web_api_client.py: factories user-PKCE / client-credentials
+(server-only gate, secret never client-side) / access-token postback
+(mixed auth), auto-refresh + 401 refresh-retry, 429 Retry-After,
+SdkConfig hooks fetch/before/after/deserializer/validator/error/
+caching, typed read endpoints, pagination. Transport injected.
