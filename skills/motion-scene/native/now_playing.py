@@ -244,7 +244,8 @@ def render_html(spec: WidgetSpec, endpoint: str = "/now-playing/state") -> str:
     Deterministic; all track text inserted via textContent in JS."""
     spec.validate()
     cfg = json.dumps({"endpoint":endpoint,"poll":spec.poll_ms,
-                      "hideArt":spec.hide_art,"autoHide":spec.auto_hide_s})
+                      "hideArt":spec.hide_art,"autoHide":spec.auto_hide_s}).replace("<", "\\u003c")
+    # ^ inline-script safe: an endpoint containing "</script>" cannot end the tag early.
     accent = "#39FF14" if spec.skin=="tactical" else "#FFD24A"
     return f"""<!doctype html><meta charset=utf-8><title>Now Playing</title>
 <style>body{{margin:0;background:transparent;font-family:ui-monospace,monospace}}

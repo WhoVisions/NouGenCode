@@ -115,3 +115,8 @@ if __name__=="__main__":
     fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()
     print(f"{len(fns)}/{len(fns)} passed")
+
+
+def test_render_html_endpoint_cannot_break_out_of_script():
+    html = render_html(WidgetSpec(), endpoint='/np</script><script>alert(1)</script>')
+    assert '</script><script>alert(1)' not in html
