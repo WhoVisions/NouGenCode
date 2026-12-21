@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Universal Motion-Graphics Scene</title>
+<style>
+@font-face{font-family:"Syne";src:url("fonts/Syne-800.ttf");font-weight:800}
+@font-face{font-family:"Space Grotesk";src:url("fonts/SpaceGrotesk-500.ttf");font-weight:500}
+@font-face{font-family:"Space Grotesk";src:url("fonts/SpaceGrotesk-700.ttf");font-weight:700}
+@font-face{font-family:"JetBrains Mono";src:url("fonts/JetBrainsMono-400.ttf");font-weight:400}
+@font-face{font-family:"JetBrains Mono";src:url("fonts/JetBrainsMono-700.ttf");font-weight:700}
+@font-face{font-family:"Orbitron";src:url("fonts/Orbitron-900.ttf");font-weight:900}
+@font-face{font-family:"Michroma";src:url("fonts/Michroma-400.ttf");font-weight:400}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#05050A;overflow:hidden}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:radial-gradient(1200px 700px at 78% 30%,rgba(124,58,237,.28),transparent 60%),radial-gradient(900px 600px at 12% 88%,rgba(57,255,136,.10),transparent 60%),#05050A;font-family:"Space Grotesk",sans-serif;color:#EDEDED}
+canvas.layer{position:absolute;inset:0;width:1920px;height:1080px;pointer-events:none}
+#floor{position:absolute;left:-300px;right:-300px;bottom:-180px;height:620px;background:linear-gradient(rgba(57,255,136,.30) 2px,transparent 2px),linear-gradient(90deg,rgba(124,58,237,.34) 2px,transparent 2px);background-size:90px 90px;transform:perspective(700px) rotateX(64deg);transform-origin:50% 100%;opacity:.8;mask-image:linear-gradient(to top,black 30%,transparent 92%)}
+#horizon{position:absolute;left:0;right:0;bottom:338px;height:3px;background:linear-gradient(90deg,transparent,#39FF88 30%,#CFAF5A 55%,#7C3AED 80%,transparent);filter:blur(1px)}
+.bloom{position:absolute;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(124,58,237,.85),rgba(124,58,237,0) 65%)}
+.bloom.green{background:radial-gradient(circle,rgba(57,255,136,.7),rgba(57,255,136,0) 65%)}
+#rings{position:absolute;right:-160px;top:60px;width:980px;height:980px}
+#panelWrap{position:absolute;left:130px;top:205px;width:1130px;height:650px;perspective:1400px}
+#panel{position:absolute;inset:0;padding:64px 72px;background:linear-gradient(135deg,rgba(237,237,237,.09),rgba(124,58,237,.10) 55%,rgba(57,255,136,.05));backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(237,237,237,.22);box-shadow:0 40px 120px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.45);transform-origin:0% 50%}
+.bracket{position:absolute;width:54px;height:54px;border:3px solid #39FF88;filter:drop-shadow(0 0 10px rgba(57,255,136,.8))}
+.bracket.tl{left:-3px;top:-3px;border-right:none;border-bottom:none}
+.bracket.tr{right:-3px;top:-3px;border-left:none;border-bottom:none;border-color:#CFAF5A;filter:drop-shadow(0 0 10px rgba(207,175,90,.8))}
+.bracket.bl{left:-3px;bottom:-3px;border-right:none;border-top:none;border-color:#7C3AED;filter:drop-shadow(0 0 10px rgba(124,58,237,.9))}
+.bracket.br{right:-3px;bottom:-3px;border-left:none;border-top:none}
+#kicker{font-family:"Michroma",sans-serif;font-size:25px;letter-spacing:.42em;color:#39FF88;white-space:nowrap}
+#kicker .ch,#title .ch{display:inline-block;will-change:transform,opacity}
+#title{margin-top:34px;font-family:"Syne",sans-serif;font-weight:800;font-size:126px;line-height:.98;letter-spacing:.015em;color:#EDEDED;text-shadow:0 0 34px rgba(124,58,237,.55)}
+#title .line{display:block;white-space:nowrap}
+#title .accent{color:#CFAF5A}
+#matte{margin-top:40px;width:880px;height:52px;overflow:hidden;border-left:4px solid #CFAF5A;position:relative}
+#subline{position:absolute;left:22px;top:6px;font-size:31px;font-weight:500;letter-spacing:.24em;color:#EDEDED;white-space:nowrap}
+#chips{margin-top:46px;display:flex;gap:16px}
+.chip{font-family:"JetBrains Mono",monospace;font-size:19px;font-weight:700;letter-spacing:.14em;padding:12px 20px;border:1px solid rgba(57,255,136,.55);color:#39FF88;background:rgba(5,5,10,.45)}
+.chip:nth-child(2){border-color:rgba(207,175,90,.65);color:#CFAF5A}
+.chip:nth-child(3){border-color:rgba(168,85,247,.7);color:#C4B5FD}
+#statusbar{position:absolute;left:0;right:0;top:0;height:64px;display:flex;justify-content:space-between;align-items:center;padding:0 44px;border-bottom:1px solid rgba(237,237,237,.16);font-family:"JetBrains Mono",monospace;font-size:18px;letter-spacing:.22em;color:#8A93A6;background:rgba(5,5,10,.35)}
+#statusbar b{color:#CFAF5A;font-family:"Orbitron",sans-serif;letter-spacing:.1em}
+.rail{position:absolute;top:120px;bottom:120px;width:40px;font-family:"JetBrains Mono",monospace;font-size:16px;letter-spacing:.34em;color:#8A93A6;writing-mode:vertical-rl}
+#railL{left:34px}#railR{right:34px;transform:rotate(180deg)}
+#tickstrip{position:absolute;left:0;right:0;bottom:0;height:44px;border-top:1px solid rgba(237,237,237,.16);background:repeating-linear-gradient(90deg,rgba(237,237,237,.4) 0 2px,transparent 2px 48px);background-size:100% 16px;background-repeat:no-repeat;background-position:bottom}
+#instruments{position:absolute;left:130px;right:130px;bottom:66px;display:flex;gap:10px;justify-content:space-between}
+.inst{font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.12em;color:#8A93A6;border:1px solid rgba(237,237,237,.18);padding:7px 10px;background:rgba(5,5,10,.5);white-space:nowrap}
+.inst b{color:#39FF88}
+#sweep{position:absolute;top:0;bottom:0;width:2px;background:linear-gradient(to bottom,transparent,rgba(57,255,136,.75),transparent);box-shadow:0 0 24px rgba(57,255,136,.8)}
+.corner{position:absolute;width:70px;height:70px;border:2px solid rgba(237,237,237,.5)}
+.corner.tl{left:22px;top:84px;border-right:none;border-bottom:none}
+.corner.tr{right:22px;top:84px;border-left:none;border-bottom:none}
+.corner.bl{left:22px;bottom:60px;border-right:none;border-top:none}
+.corner.br{right:22px;bottom:60px;border-left:none;border-top:none}
+#scrub{position:absolute;left:50%;transform:translateX(-50%);bottom:120px;width:720px;z-index:9}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="floor"></div><div id="horizon"></div>
+  <div id="blooms"></div>
+  <svg id="rings" viewBox="0 0 980 980" fill="none">
+    <g id="ringOuter"></g><g id="ringTicks"></g>
+    <circle id="trimRing" cx="490" cy="490" r="330" stroke="#39FF88" stroke-width="5" stroke-linecap="round" transform="rotate(-90 490 490)"/>
+    <circle id="trimRing2" cx="490" cy="490" r="262" stroke="#CFAF5A" stroke-width="3" stroke-linecap="round" transform="rotate(40 490 490)"/>
+    <g id="repeater"></g>
+    <circle cx="490" cy="490" r="10" fill="#CFAF5A"/>
+  </svg>
+  <canvas class="layer" id="particles" width="1920" height="1080"></canvas>
+  <div id="panelWrap"><div id="panel">
+    <div class="bracket tl"></div><div class="bracket tr"></div><div class="bracket bl"></div><div class="bracket br"></div>
+    <div id="kicker"></div>
+    <div id="title"></div>
+    <div id="matte"><div id="subline"></div></div>
+    <div id="chips"></div>
+  </div></div>
+  <div id="sweep"></div>
+  <div id="statusbar"><span id="statusL"></span><span>T <b id="readT">0.000</b></span><span>FRAME <b id="readF">000</b></span><span id="statusR"></span></div>
+  <div class="rail" id="railL"></div><div class="rail" id="railR"></div>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+  <div id="instruments"></div>
+  <div id="tickstrip"></div>
+  <canvas class="layer" id="adjust" width="1920" height="1080"></canvas>
+  <input id="scrub" type="range" min="0" max="1000" value="0">
+</div>
+<script>
+const CONFIG = {
+  kicker: "NOUGEN NEWS // UNIVERSAL SCENE",
+  title: "SIGNAL IN\nMOTION",
+  subline: "DETERMINISTIC TITLE SYSTEM / 24 FPS",
+  chips: ["TEXT ANIMATOR", "TRIM PATHS", "REPEATER"],
+  statusLeft: "UNIVERSAL TEMPLATE",
+  statusRight: "1920 X 1080",
+  railLeft: "PURE FUNCTION OF T",
+  railRight: "SEEDED / NO RANDOM",
+  colors: { bg:"#05050A", accent:"#7C3AED", accent2:"#39FF88", hot:"#CFAF5A", ink:"#EDEDED", dim:"#8A93A6" },
+  fonts: { display:"Syne", secondary:"Space Grotesk", mono:"JetBrains Mono", numbers:"Orbitron", kicker:"Michroma" },
+  durationMs: 6000,
+  fps: 24,
+  particleCount: 130,
+  seed: 20261214
+};
+window.__CONFIG = CONFIG;
+window.__config = CONFIG;
+// Seeded RNG, render path never calls Math.random
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const seg=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+// Graph easing tokens, linear banned
+const EASE={
+  outExpo:x=>x>=1?1:1-Math.pow(2,-10*x),
+  outQuart:x=>1-Math.pow(1-x,4),
+  backOut:x=>{const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)},
+  inOut:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2
+};
+// Expressions: pure functions of t
+const spring=x=>x<=0?0:1-Math.exp(-6.5*x)*Math.cos(11*x);
+const wiggle=(t,f,amp,phase)=>Math.sin(t*f*Math.PI*2+phase)*amp;
+const loopPulse=(t,cycles,phase)=>0.5+0.5*Math.sin((t*cycles+phase)*Math.PI*2);
+const inertia=(x,vel)=>x+vel*Math.exp(-4*x)*Math.sin(9*x);
+// Build text animator chars
+function buildChars(el,text,accentFrom){
+  let idx=0;
+  text.split("\n").forEach(line=>{
+    const lineEl=document.createElement("span");lineEl.className="line";
+    [...line].forEach(c=>{
+      const s=document.createElement("span");s.className="ch"+(accentFrom!==undefined&&idx>=accentFrom?" accent":"");
+      s.textContent=c===" "?"\u00A0":c;s.dataset.i=idx++;lineEl.appendChild(s);
+    });
+    el.appendChild(lineEl);
+  });
+  return [...el.querySelectorAll(".ch")];
+}
+const kickerChars=buildChars(document.getElementById("kicker"),CONFIG.kicker);
+const titleChars=buildChars(document.getElementById("title"),CONFIG.title,7);
+document.getElementById("subline").textContent=CONFIG.subline;
+document.getElementById("statusL").textContent=CONFIG.statusLeft;
+document.getElementById("statusR").textContent=CONFIG.statusRight;
+document.getElementById("railL").textContent=CONFIG.railLeft;
+document.getElementById("railR").textContent=CONFIG.railRight;
+const chipsEl=document.getElementById("chips");
+CONFIG.chips.forEach(c=>{const d=document.createElement("div");d.className="chip";d.textContent=c;chipsEl.appendChild(d)});
+const INSTRUMENTS=["TEXT ANIMATOR","TRIM PATHS","REPEATER","TRACK MATTE","PHYSICAL BLOOM","EXPRESSIONS","ADJUSTMENT","GRAPH EASING"];
+const instEl=document.getElementById("instruments");
+INSTRUMENTS.forEach((n,i)=>{const d=document.createElement("div");d.className="inst";d.innerHTML="<b>0"+(i+1)+"</b> "+n;instEl.appendChild(d)});
+// Physical bloom: radius doubles, opacity quarters
+const bloomsEl=document.getElementById("blooms");const blooms=[];
+[[1500,300,0],[1420,230,1]].forEach(([cx,cy,green],k)=>{
+  for(let i=0;i<4;i++){
+    const r=140*Math.pow(2,i),d=document.createElement("div");
+    d.className="bloom"+(green?" green":"");
+    d.style.cssText=`left:${cx-r/2}px;top:${cy-r/2}px;width:${r}px;height:${r}px;filter:blur(${10*Math.pow(2,i)}px)`;
+    d.dataset.base=(green?0.20:0.34)/Math.pow(4,i)*4;bloomsEl.appendChild(d);blooms.push(d);
+  }
+});
+// Orbital rings, ticks, repeater 12 radial copies from one path
+const NS="http://www.w3.org/2000/svg";
+function svgEl(tag,attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
+const ringOuter=document.getElementById("ringOuter");
+ringOuter.appendChild(svgEl("circle",{cx:490,cy:490,r:430,stroke:"rgba(124,58,237,.65)","stroke-width":2,"stroke-dasharray":"4 14"}));
+ringOuter.appendChild(svgEl("circle",{cx:490,cy:490,r:392,stroke:"rgba(237,237,237,.28)","stroke-width":1,"stroke-dasharray":"60 26"}));
+const ringTicks=document.getElementById("ringTicks");
+for(let i=0;i<72;i++){const a=i/72*Math.PI*2,r1=i%6===0?448:458;
+  ringTicks.appendChild(svgEl("line",{x1:490+Math.cos(a)*r1,y1:490+Math.sin(a)*r1,x2:490+Math.cos(a)*472,y2:490+Math.sin(a)*472,stroke:i%6===0?"#CFAF5A":"rgba(237,237,237,.4)","stroke-width":i%6===0?3:1.5}));}
+const repeater=document.getElementById("repeater");const spokes=[];
+for(let i=0;i<12;i++){
+  const g=svgEl("g",{transform:`rotate(${i*30} 490 490)`});
+  const p=svgEl("path",{d:"M490 300 L506 205 L490 168 L474 205 Z",fill:i%3===0?"#CFAF5A":(i%3===1?"#39FF88":"#7C3AED")});
+  g.appendChild(p);repeater.appendChild(g);spokes.push(p);
+}
+const trim=document.getElementById("trimRing"),trim2=document.getElementById("trimRing2");
+const C1=2*Math.PI*330,C2=2*Math.PI*262;
+trim.setAttribute("stroke-dasharray",C1);trim2.setAttribute("stroke-dasharray",C2);
+// Particles seeded with depth
+const rng=mulberry32(CONFIG.seed);const parts=[];
+for(let i=0;i<CONFIG.particleCount;i++)parts.push({x:rng()*1920,y:rng()*1080,z:0.25+rng()*0.75,s:rng()*2.6+0.6,ph:rng()*Math.PI*2,c:rng()});
+const pctx=document.getElementById("particles").getContext("2d");
+const actx=document.getElementById("adjust").getContext("2d");
+const panel=document.getElementById("panel"),sweep=document.getElementById("sweep");
+const subline=document.getElementById("subline"),floor=document.getElementById("floor");
+const readT=document.getElementById("readT"),readF=document.getElementById("readF");
+const chipEls=[...chipsEl.children],instEls=[...instEl.children];
+function drawParticles(t){
+  pctx.clearRect(0,0,1920,1080);
+  for(const p of parts){
+    const x=(p.x+wiggle(t,0.7,26*p.z,p.ph)+t*90*p.z)%1920;
+    const y=p.y+wiggle(t,0.5,34*p.z,p.ph*1.7)-t*46*p.z;
+    const a=(0.14+0.6*p.z)*(0.55+0.45*loopPulse(t,2,p.ph));
+    pctx.globalAlpha=a;
+    pctx.fillStyle=p.c<0.6?"#C4B5FD":(p.c<0.85?"#39FF88":"#CFAF5A");
+    pctx.shadowBlur=p.z<0.5?10:3;pctx.shadowColor=pctx.fillStyle;
+    pctx.beginPath();pctx.arc(x,(y%1080+1080)%1080,p.s*p.z*1.8,0,Math.PI*2);pctx.fill();
+  }
+  pctx.globalAlpha=1;pctx.shadowBlur=0;
+}
+function drawAdjust(t){
+  actx.clearRect(0,0,1920,1080);
+  const frame=Math.round(t*CONFIG.durationMs/1000*CONFIG.fps);
+  const gr=mulberry32(CONFIG.seed+frame*7919);
+  const img=actx.createImageData(480,270);
+  for(let i=0;i<img.data.length;i+=4){const v=gr()*255;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=9}
+  const off=document.createElement("canvas");off.width=480;off.height=270;
+  off.getContext("2d").putImageData(img,0,0);
+  actx.imageSmoothingEnabled=false;actx.drawImage(off,0,0,1920,1080);
+  actx.fillStyle="rgba(0,0,0,.16)";
+  for(let y=0;y<1080;y+=4)actx.fillRect(0,y,1920,1.4);
+  const vg=actx.createRadialGradient(960,540,520,960,540,1250);
+  vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.55)");
+  actx.fillStyle=vg;actx.fillRect(0,0,1920,1080);
+}
+function animateChars(chars,t,start,step,dist){
+  chars.forEach((s,i)=>{
+    const local=seg(t,start+i*step,start+i*step+0.30);
+    const sp=spring(local);
+    const y=(1-sp)*dist+wiggle(t,1.4,2.2,i*0.7)*local;
+    const rot=(1-sp)*-7+wiggle(t,0.9,0.7,i);
+    s.style.opacity=clamp(local*2.4,0,1);
+    s.style.transform=`translateY(${y}px) rotate(${rot}deg) scale(${0.82+0.18*sp})`;
+  });
+}
+window.__setProgress=function(t){
+  t=clamp(t,0,1);
+  const enter=EASE.backOut(seg(t,0.02,0.34));
+  panel.style.transform=`translateX(${(1-enter)*-160}px) translateY(${(1-enter)*70+wiggle(t,0.6,5,0)}px) scale(${0.90+0.10*enter}) rotateY(${(1-enter)*13}deg) rotateX(${(1-enter)*-4}deg)`;
+  panel.style.opacity=clamp(seg(t,0.02,0.16)*1.6,0,1);
+  animateChars(kickerChars,t,0.10,0.010,42);
+  animateChars(titleChars,t,0.16,0.026,120);
+  const matte=EASE.outExpo(seg(t,0.38,0.66));
+  subline.style.transform=`translateX(${(1-matte)*-920+wiggle(t,0.8,4,2)*matte}px)`;
+  chipEls.forEach((c,i)=>{
+    const e=EASE.backOut(seg(t,0.52+i*0.07,0.74+i*0.07));
+    c.style.opacity=clamp(e,0,1);
+    c.style.transform=`translateY(${(1-e)*44+wiggle(t,1.1,2.5,i*1.3)}px) scale(${0.9+0.1*e})`;
+  });
+  const trimP=EASE.outQuart(seg(t,0.06,0.72));
+  trim.setAttribute("stroke-dashoffset",C1*(1-trimP));
+  trim2.setAttribute("stroke-dashoffset",C2*(1-EASE.outExpo(seg(t,0.18,0.86))));
+  ringOuter.setAttribute("transform",`rotate(${t*46} 490 490)`);
+  ringTicks.setAttribute("transform",`rotate(${-t*30} 490 490)`);
+  repeater.setAttribute("transform",`rotate(${t*24} 490 490)`);
+  spokes.forEach((p,i)=>{p.setAttribute("opacity",0.25+0.75*loopPulse(t,3,i/12))});
+  blooms.forEach((b,i)=>{b.style.opacity=b.dataset.base*(0.75+0.45*loopPulse(t,1.5,i*0.35))});
+  floor.style.backgroundPosition=`0 ${t*360}px, ${t*120}px 0`;
+  sweep.style.left=(EASE.inOut(t)*1980-40)+"px";
+  sweep.style.opacity=0.25+0.75*Math.sin(t*Math.PI);
+  instEls.forEach((d,i)=>{
+    const on=loopPulse(t,2,i/8)>0.72;
+    d.style.borderColor=on?"rgba(57,255,136,.85)":"rgba(237,237,237,.18)";
+    d.style.color=on?"#EDEDED":"#8A93A6";
+    d.style.transform=`translateY(${wiggle(t,1.2,2,i)}px)`;
+  });
+  readT.textContent=t.toFixed(3);
+  readF.textContent=String(Math.round(t*CONFIG.durationMs/1000*CONFIG.fps)).padStart(3,"0");
+  drawParticles(t);drawAdjust(t);
+  const scrub=document.getElementById("scrub");
+  if(document.activeElement!==scrub)scrub.value=Math.round(t*1000);
+};
+const params=new URLSearchParams(location.search);
+if(params.has("clean"))document.getElementById("scrub").style.display="none";
+document.getElementById("scrub").addEventListener("input",e=>window.__setProgress(e.target.value/1000));
+window.__fontsReady=async()=>{
+  await document.fonts.ready;
+  const checks=[["800 80px Syne","Syne"],["700 40px 'Space Grotesk'","Space Grotesk"],["700 30px 'JetBrains Mono'","JetBrains Mono"],["900 40px Orbitron","Orbitron"],["400 30px Michroma","Michroma"]];
+  const out={};
+  for(const [spec,name] of checks){await document.fonts.load(spec);out[name]=document.fonts.check(spec)}
+  return out;
+};
+window.__setProgress(params.has("t")?parseFloat(params.get("t")):0);
+</script>
+</body>
+</html>

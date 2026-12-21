@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Motion-Graphics Scene Template</title>
+<style>
+@font-face{font-family:"Unbounded";src:url("fonts/Unbounded.ttf") format("truetype");font-weight:200 900}
+@font-face{font-family:"Chakra Petch";src:url("fonts/ChakraPetch-SemiBold.ttf") format("truetype");font-weight:600}
+@font-face{font-family:"Chakra Petch";src:url("fonts/ChakraPetch-Bold.ttf") format("truetype");font-weight:700}
+@font-face{font-family:"JetBrains Mono";src:url("fonts/JetBrainsMono.ttf") format("truetype");font-weight:100 800}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg)}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:radial-gradient(1200px 700px at 72% 38%,color-mix(in srgb, var(--accent) 26%, #000) 0%,color-mix(in srgb, var(--accent) 12%, #000) 45%,#050505 78%)}
+.layer{position:absolute;inset:0;pointer-events:none}
+/* volumetric light field + physical bloom (opacity quarters as radius doubles) */
+.orb{position:absolute;border-radius:50%;mix-blend-mode:screen}
+#floor{position:absolute;left:-20%;right:-20%;bottom:-6%;height:46%;transform:perspective(700px) rotateX(62deg);transform-origin:bottom;
+ background:repeating-linear-gradient(90deg,color-mix(in srgb, var(--accent2) 50%, transparent) 0 2px,transparent 2px 120px),repeating-linear-gradient(0deg,color-mix(in srgb, var(--accent) 45%, transparent) 0 2px,transparent 2px 72px);
+ -webkit-mask-image:linear-gradient(to top,rgba(0,0,0,.9),transparent 92%);mask-image:linear-gradient(to top,rgba(0,0,0,.9),transparent 92%)}
+#horizon{position:absolute;left:0;right:0;bottom:31.5%;height:3px;background:linear-gradient(90deg,transparent,var(--accent2) 30%,var(--hot) 55%,var(--accent2) 75%,transparent);filter:blur(1px);opacity:.8}
+#horizonGlow{position:absolute;left:10%;right:10%;bottom:28%;height:90px;background:radial-gradient(50% 100% at 50% 50%,color-mix(in srgb, var(--accent2) 35%, transparent),transparent 70%);filter:blur(18px)}
+canvas.layer{width:1920px;height:1080px}
+/* glass panel */
+#panelWrap{position:absolute;left:170px;top:225px;width:1080px;height:600px;perspective:1400px}
+#panel{position:absolute;inset:0;border-radius:26px;background:linear-gradient(145deg,color-mix(in srgb, var(--ink) 10%, transparent),color-mix(in srgb, var(--accent) 10%, transparent) 55%,rgba(5,5,5,.28));
+ backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
+ border:1px solid color-mix(in srgb, var(--ink) 22%, transparent);box-shadow:0 40px 90px rgba(0,0,0,.65),inset 0 1px 0 color-mix(in srgb, var(--ink) 55%, transparent),inset 0 -1px 0 color-mix(in srgb, var(--accent2) 35%, transparent);padding:64px 72px}
+.corner{position:absolute;width:54px;height:54px;border:3px solid var(--accent2);filter:drop-shadow(0 0 10px color-mix(in srgb, var(--accent2) 90%, transparent)) drop-shadow(0 0 26px color-mix(in srgb, var(--accent) 45%, transparent))}
+.c-tl{left:-14px;top:-14px;border-right:0;border-bottom:0;border-radius:18px 0 0 0}
+.c-tr{right:-14px;top:-14px;border-left:0;border-bottom:0;border-radius:0 18px 0 0}
+.c-bl{left:-14px;bottom:-14px;border-right:0;border-top:0;border-radius:0 0 0 18px}
+.c-br{right:-14px;bottom:-14px;border-left:0;border-top:0;border-radius:0 0 18px 0}
+#kicker{font-family:"JetBrains Mono",monospace;font-size:25px;letter-spacing:.42em;color:var(--hot);text-shadow:0 0 14px color-mix(in srgb, var(--hot) 55%, transparent);white-space:nowrap}
+#title{margin-top:26px;font-family:"Unbounded",sans-serif;font-weight:800;font-size:178px;letter-spacing:.045em;line-height:1.02;color:var(--ink);white-space:nowrap;
+ text-shadow:2px 0 rgba(255,60,90,.35),-2px 0 rgba(60,220,255,.35),0 0 6px color-mix(in srgb, var(--ink) 55%, transparent),0 0 22px color-mix(in srgb, var(--accent2) 50%, transparent),0 0 55px color-mix(in srgb, var(--accent) 28%, transparent),0 0 120px color-mix(in srgb, var(--accent) 14%, transparent)}
+#title span,#kicker span{display:inline-block;will-change:transform,opacity}
+#rule{margin-top:34px;height:3px;width:640px;background:linear-gradient(90deg,var(--hot),var(--accent2),transparent);transform-origin:left;box-shadow:0 0 16px color-mix(in srgb, var(--accent2) 80%, transparent)}
+#matte{margin-top:30px;width:930px;height:52px;overflow:hidden;position:relative;
+ -webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+#subline{font-family:"Chakra Petch",sans-serif;font-weight:600;font-size:32px;letter-spacing:.17em;color:color-mix(in srgb, var(--ink) 78%, var(--accent2));white-space:nowrap;will-change:transform}
+#chips{margin-top:44px;display:flex;gap:18px}
+.chip{font-family:"JetBrains Mono",monospace;font-size:19px;letter-spacing:.14em;white-space:nowrap;color:var(--ink);padding:13px 22px;border-radius:999px;
+ border:1px solid color-mix(in srgb, var(--accent2) 75%, transparent);background:color-mix(in srgb, var(--accent) 18%, transparent);box-shadow:0 0 18px color-mix(in srgb, var(--accent) 35%, transparent),inset 0 1px 0 color-mix(in srgb, var(--ink) 35%, transparent);will-change:transform,opacity}
+.chip b{color:var(--hot);font-weight:700}
+/* living chrome */
+.hud{font-family:"JetBrains Mono",monospace;color:color-mix(in srgb, var(--ink) 52%, var(--accent2));font-size:19px;letter-spacing:.22em}
+#topbar{position:absolute;left:64px;right:64px;top:44px;display:flex;justify-content:space-between;align-items:center}
+#topbar .dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--hot);box-shadow:0 0 14px var(--hot);margin-right:14px;vertical-align:-1px}
+.rail{position:absolute;top:50%;writing-mode:vertical-rl;letter-spacing:.34em}
+#railL{left:40px;transform:translateY(-50%) rotate(180deg)}
+#railR{right:40px;transform:translateY(-50%)}
+.frame{position:absolute;width:44px;height:44px;border:2px solid color-mix(in srgb, var(--accent2) 80%, transparent)}
+.f-tl{left:28px;top:28px;border-right:0;border-bottom:0}.f-tr{right:28px;top:28px;border-left:0;border-bottom:0}
+.f-bl{left:28px;bottom:28px;border-right:0;border-top:0}.f-br{right:28px;bottom:28px;border-left:0;border-top:0}
+#ticks{position:absolute;left:170px;right:170px;bottom:58px;height:26px;display:flex;align-items:flex-end;gap:0}
+#ticks i{flex:1;border-left:2px solid color-mix(in srgb, var(--dim) 50%, transparent);height:12px}
+#ticks i:nth-child(5n+1){height:24px;border-color:color-mix(in srgb, var(--hot) 85%, transparent)}
+#progress{position:absolute;left:170px;bottom:46px;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--hot));box-shadow:0 0 14px color-mix(in srgb, var(--accent2) 90%, transparent);width:0}
+/* instrument labels */
+#instruments{position:absolute;right:118px;top:250px;display:flex;flex-direction:column;gap:13px;align-items:flex-end}
+.inst{font-family:"JetBrains Mono",monospace;font-size:16px;letter-spacing:.2em;color:#6B7280;padding:7px 13px;border:1px solid rgba(107,114,128,.4);border-radius:7px;background:rgba(5,5,5,.42)}
+.inst.on{color:var(--ink);border-color:color-mix(in srgb, var(--hot) 90%, transparent);box-shadow:0 0 16px color-mix(in srgb, var(--hot) 35%, transparent)}
+/* adjustment pass */
+#scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 2px,transparent 2px 5px);mix-blend-mode:multiply}
+#vignette{position:absolute;inset:0;background:radial-gradient(75% 75% at 50% 46%,transparent 58%,rgba(0,0,0,.62) 100%)}
+#sweep{position:absolute;top:0;bottom:0;width:260px;background:linear-gradient(90deg,transparent,color-mix(in srgb, var(--accent2) 16%, transparent),color-mix(in srgb, var(--ink) 10%, transparent),transparent);mix-blend-mode:screen}
+#scrub{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:760px;z-index:9;accent-color:var(--accent2)}
+</style></head><body>
+<div id="stage">
+  <div id="orbs" class="layer"></div>
+  <div id="floor"></div><div id="horizonGlow"></div><div id="horizon"></div>
+  <svg id="rings" class="layer" viewBox="0 0 1920 1080"></svg>
+  <canvas id="particles" class="layer" width="1920" height="1080"></canvas>
+
+  <div id="panelWrap"><div id="panel">
+    <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+    <div id="kicker"></div><div id="title"></div><div id="rule"></div>
+    <div id="matte"><div id="subline"></div></div>
+    <div id="chips"></div>
+  </div></div>
+
+  <div id="instruments"></div>
+  <div id="topbar" class="hud"><div><span class="dot"></span><span id="tbLeft"></span></div><div id="tbRight"></div></div>
+  <div id="railL" class="hud rail"></div><div id="railR" class="hud rail"></div>
+  <div class="frame f-tl"></div><div class="frame f-tr"></div><div class="frame f-bl"></div><div class="frame f-br"></div>
+  <div id="ticks"></div><div id="progress"></div>
+  <div id="sweep"></div>
+  <canvas id="grain" class="layer" width="480" height="270" style="opacity:.10;mix-blend-mode:overlay"></canvas>
+  <div id="scan"></div><div id="vignette"></div>
+  <input id="scrub" type="range" min="0" max="1000" value="0">
+</div>
+<script>
+/* ================= CONFIG — the only customization step ================= */
+const CONFIG = {
+  kicker:   "DAV1D // META-APP LANE",
+  title:    "DAV1D",
+  subline:  "DIGITAL TWIN — OPERATOR / 2026",
+  chips:    ["RECALL FIRST", "VERIFY LIVE", "FIX FAILURES"],
+  colors: { bg:"#020608", accent:"#00A8E8", accent2:"#22D3EE", hot:"#FFFFFF", ink:"#FFFFFF", dim:"#64748B" },
+  fonts: { display:"Unbounded", secondary:"Chakra Petch", mono:"JetBrains Mono" },
+  durationMs: 6000,
+  particleCount: 130
+};
+/* ================= graph-easing tokens (linear is banned) ================= */
+const clamp01=x=>Math.min(1,Math.max(0,x));
+const seg=(t,a,b)=>clamp01((t-a)/(b-a));
+const EASE={
+  outExpo:x=>x>=1?1:1-Math.pow(2,-10*x),
+  outCubic:x=>1-Math.pow(1-x,3),
+  inOut:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,
+  backOut:x=>{const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)},
+  spring:x=>x<=0?0:x>=1?1:1-Math.exp(-6.5*x)*Math.cos(11*x)           // damped spring, overshoot
+};
+/* expressions as pure functions of t — seeded, never Math.random in render */
+function mulberry(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let z=Math.imul(seed^seed>>>15,1|seed);z=z+Math.imul(z^z>>>7,61|z)^z;return((z^z>>>14)>>>0)/4294967296}}
+const wiggle=(t,f,seed)=>Math.sin(t*f*6.283+seed*17.3)*.6+Math.sin(t*f*15.7+seed*41.1)*.4;
+const loopPulse=(t,period,phase=0)=>.5+.5*Math.sin(((t/period)+phase)*6.283);
+const inertia=(x,decay=5)=>1-Math.exp(-decay*x);
+/* ================= build DOM from CONFIG ================= */
+const $=id=>document.getElementById(id), C=CONFIG.colors;
+for(const k in C)document.documentElement.style.setProperty("--"+k,C[k]);
+function chars(el,text){el.innerHTML="";return[...text].map(ch=>{const s=document.createElement("span");s.textContent=ch===" "?"\u00A0":ch;el.appendChild(s);return s})}
+const kickerChars=chars($("kicker"),CONFIG.kicker), titleChars=chars($("title"),CONFIG.title);
+$("subline").textContent=CONFIG.subline;
+const chipEls=CONFIG.chips.map((c,i)=>{const d=document.createElement("div");d.className="chip";d.innerHTML="<b>0"+(i+1)+"</b>&nbsp; "+c;$("chips").appendChild(d);return d});
+$("tbLeft").textContent=CONFIG.kicker;
+const INSTRUMENTS=["TEXT ANIMATOR","TRIM PATHS","REPEATER","TRACK MATTE","PHYSICAL BLOOM","EXPRESSIONS","ADJUSTMENT PASS","GRAPH EASING"];
+const instEls=INSTRUMENTS.map(n=>{const d=document.createElement("div");d.className="inst";d.textContent=n;$("instruments").appendChild(d);return d});
+for(let i=0;i<80;i++)$("ticks").appendChild(document.createElement("i"));
+/* bloom orbs: radius doubles, opacity quarters (inverse-square) */
+const orbs=[];{const host=$("orbs");
+ [[1350,330,C.accent],[420,880,C.accent2],[1620,760,C.hot]].forEach(([x,y,col],k)=>{
+  for(let i=0;i<4;i++){const r=90*Math.pow(2,i),o=document.createElement("div");o.className="orb";
+   o.style.cssText=`left:${x-r}px;top:${y-r}px;width:${2*r}px;height:${2*r}px;background:radial-gradient(circle,${col} 0%,transparent 65%);filter:blur(${14*Math.pow(1.7,i)}px);opacity:${.34/Math.pow(4,i)}`;
+   host.appendChild(o);orbs.push({el:o,x,y,r,k,base:.34/Math.pow(4,i)})}})}
+/* SVG: orbital HUD rings (trim paths) + 12-copy radial repeater */
+const NS="http://www.w3.org/2000/svg", svg=$("rings");
+function el(n,at,parent){const e=document.createElementNS(NS,n);for(const k in at)e.setAttribute(k,at[k]);(parent||svg).appendChild(e);return e}
+const CX=1420,CY=470;
+const ringA=el("g",{}),ringB=el("g",{}),ringC=el("g",{});
+const trimRing=el("circle",{cx:CX,cy:CY,r:300,fill:"none",stroke:C.accent2,"stroke-width":3,"stroke-linecap":"round",filter:`drop-shadow(0 0 12px ${C.accent2})`},ringA);
+const TRIM_LEN=2*Math.PI*300; trimRing.setAttribute("stroke-dasharray",TRIM_LEN);
+el("circle",{cx:CX,cy:CY,r:252,fill:"none",stroke:C.accent,"stroke-width":2,"stroke-dasharray":"4 14",opacity:.85},ringB);
+el("circle",{cx:CX,cy:CY,r:348,fill:"none",stroke:C.dim,"stroke-width":1.5,"stroke-dasharray":"60 26",opacity:.6},ringC);
+for(let i=0;i<60;i++){const a=i/60*6.283,L=i%5===0?26:12;el("line",{x1:CX+Math.cos(a)*330,y1:CY+Math.sin(a)*330,x2:CX+Math.cos(a)*(330+L),y2:CY+Math.sin(a)*(330+L),stroke:i%5===0?C.hot:C.accent2,"stroke-width":i%5===0?3:2,opacity:.8},ringC)}
+const mark=el("path",{d:`M ${CX} ${CY-118} L ${CX+102} ${CY+72} L ${CX-102} ${CY+72} Z`,fill:"none",stroke:C.hot,"stroke-width":4,"stroke-linejoin":"round",filter:`drop-shadow(0 0 14px ${C.hot})`},ringA);
+const MARK_LEN=640; mark.setAttribute("stroke-dasharray",MARK_LEN);
+const repeater=el("g",{}),copies=[];
+for(let i=0;i<12;i++){const g=el("g",{transform:`rotate(${i*30} ${CX} ${CY})`},repeater);
+ const p=el("path",{d:`M ${CX} ${CY-392} l 13 44 l -26 0 Z`,fill:i%3===0?C.hot:C.accent2,opacity:.9},g);copies.push(p)}
+const hudLine=el("path",{d:"M 170 880 H 980 L 1080 800 H 1750",fill:"none",stroke:C.accent2,"stroke-width":2,opacity:.55});
+const HUD_LEN=1700; hudLine.setAttribute("stroke-dasharray",HUD_LEN);
+/* particles: seeded, depth = size/opacity/blur */
+const rng=mulberry(1337),parts=[];
+for(let i=0;i<CONFIG.particleCount;i++)parts.push({x:rng()*1920,y:rng()*1080,z:.25+rng()*.75,ph:rng()*6.28,sp:.4+rng()});
+const pctx=$("particles").getContext("2d"), gctx=$("grain").getContext("2d");
+function drawParticles(t){pctx.clearRect(0,0,1920,1080);
+ for(const p of parts){const x=(p.x+Math.sin(t*6.28*p.sp+p.ph)*26*p.z+t*90*p.z)%1920;
+  const y=p.y+Math.cos(t*6.28*p.sp*.7+p.ph)*18*p.z-t*36*p.z;
+  pctx.beginPath();pctx.arc(x,(y+1080)%1080,1+2.6*p.z,0,6.29);
+  pctx.globalAlpha=p.z>.85?.95:.14+.55*p.z;pctx.fillStyle=p.z>.85?C.hot:C.accent2;
+  pctx.shadowColor=C.accent2;pctx.shadowBlur=p.z<.45?9:3;pctx.fill()}}
+function drawGrain(t){const seed=Math.floor(t*CONFIG.durationMs/1000*24),r=mulberry(seed*7919+13);
+ const img=gctx.createImageData(480,270),d=img.data;
+ for(let i=0;i<d.length;i+=4){const v=(r()*255)|0;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}
+ gctx.putImageData(img,0,0)}
+/* ================= the scene: pure function of t ================= */
+function setProgress(t){t=clamp01(t);
+ /* panel assembles from depth */
+ const pe=EASE.backOut(seg(t,0,.20));
+ $("panel").style.transform=`translate3d(${(1-pe)*-90}px,${(1-pe)*70+wiggle(t,.5,3)*3}px,0) scale(${.86+.14*pe}) rotateY(${(1-pe)*-9}deg)`;
+ $("panel").style.opacity=seg(t,0,.08);
+ /* text animator: per-char spring stagger */
+ kickerChars.forEach((s,i)=>{const x=EASE.spring(seg(t,.07+i*.012,.30+i*.012));
+   s.style.opacity=clamp01(x*1.6);s.style.transform=`translateY(${(1-x)*26}px)`});
+ titleChars.forEach((s,i)=>{const x=EASE.spring(seg(t,.15+i*.045,.48+i*.045));
+   s.style.opacity=clamp01(x*1.5);
+   s.style.transform=`translateY(${(1-x)*120+wiggle(t,.8,i)*2.2}px) scale(${.6+.4*x}) rotate(${(1-x)*-7}deg)`});
+ $("rule").style.transform=`scaleX(${EASE.outExpo(seg(t,.34,.62))})`;
+ /* track matte: stationary window, subline travels underneath */
+ const mx=EASE.inOut(seg(t,.38,.66));
+ $("subline").style.transform=`translateX(${(-1+mx)*1080}px)`;
+ chipEls.forEach((c,i)=>{const x=EASE.backOut(seg(t,.52+i*.07,.74+i*.07));
+   c.style.opacity=clamp01(x*1.6);
+   c.style.transform=`translateY(${(1-x)*44+wiggle(t,.6,i+9)*2}px) scale(${.8+.2*x})`});
+ /* trim paths + counter-rotating rings */
+ trimRing.setAttribute("stroke-dashoffset",TRIM_LEN*(1-EASE.outExpo(seg(t,.10,.72))));
+ mark.setAttribute("stroke-dashoffset",MARK_LEN*(1-EASE.inOut(seg(t,.22,.68))));
+ hudLine.setAttribute("stroke-dashoffset",HUD_LEN*(1-EASE.outCubic(seg(t,.05,.55))));
+ ringA.setAttribute("transform",`rotate(${t*46} ${CX} ${CY})`);
+ ringB.setAttribute("transform",`rotate(${-t*70} ${CX} ${CY})`);
+ ringC.setAttribute("transform",`rotate(${t*24} ${CX} ${CY})`);
+ /* repeater: 12 copies, looping pulses */
+ repeater.setAttribute("transform",`rotate(${t*18} ${CX} ${CY})`);
+ copies.forEach((p,i)=>{const pulse=loopPulse(t,.22,i/12),grow=EASE.backOut(seg(t,.3+i*.02,.55+i*.02));
+   p.setAttribute("opacity",(.25+.75*pulse)*clamp01(grow));
+   p.setAttribute("transform",`translate(0 ${-26*pulse*grow}) scale(1 ${.7+.5*pulse})`)});
+ /* bloom breathing + sweep + floor drift */
+ orbs.forEach(o=>{o.el.style.opacity=o.base*(.75+.45*loopPulse(t,.3,o.k*.33))});
+ $("sweep").style.left=(-300+t*2500)+"px";
+ $("floor").style.backgroundPosition=`0 0,0 ${t*288}px`;
+ drawParticles(t); drawGrain(t);
+ /* living chrome readouts count with t */
+ const secs=(t*CONFIG.durationMs/1000);
+ $("tbRight").textContent=`T ${t.toFixed(3)} / ${secs.toFixed(2)}S`;
+ $("railL").textContent=`FRAME ${String(Math.round(t*144)).padStart(3,"0")} — 24FPS — 1920×1080`;
+ $("railR").textContent=`PARTICLES ${CONFIG.particleCount} — SEED 1337 — DETERMINISTIC`;
+ $("progress").style.width=(t*1580)+"px";
+ /* instrument labels light as they fire */
+ const active=[t>.07&&t<.75,t>.10&&t<.75,t>.30,t>.38&&t<.70,true,t>.5,true,t<.8];
+ instEls.forEach((e,i)=>e.classList.toggle("on",!!active[i]));
+ const sc=$("scrub"); if(document.activeElement!==sc)sc.value=t*1000;
+}
+window.__setProgress=setProgress;
+window.__fontsReady=()=>Promise.all([
+ document.fonts.load('800 100px "Unbounded"'),document.fonts.load('600 40px "Chakra Petch"'),
+ document.fonts.load('500 20px "JetBrains Mono"')]).then(()=>({
+  unbounded:document.fonts.check('800 100px "Unbounded"'),
+  chakra:document.fonts.check('600 40px "Chakra Petch"'),
+  mono:document.fonts.check('500 20px "JetBrains Mono"')}));
+const q=new URLSearchParams(location.search);
+if(q.has("clean"))$("scrub").style.display="none";
+$("scrub").addEventListener("input",e=>setProgress(e.target.value/1000));
+setProgress(q.has("t")?parseFloat(q.get("t")):0);
+</script></body></html>
