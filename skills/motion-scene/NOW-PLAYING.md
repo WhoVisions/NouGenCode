@@ -129,3 +129,20 @@ assignment origin, no secret client-side; CSP connect-src builder;
 injected fetch + readiness wait; provider secret gate server-only.
 Rejected: session recording (consent-gated, not native), web
 clientSecret, plugin installs/MCP account creation.
+
+## spotify.github.io + Lelonio/Square (2026-12-20)
+Provenance: spotify/spotify.github.io (Apache-2.0, showcase site for
+hand-picked open-source projects, Jekyll + Actions, GraphQL data into
+generated YAML not committed) + Lelonio/Square (GPL-3.0 unofficial
+Spotify Premium/YouTube Music client) — invariants only, zero code.
+showcase.py: curated hand-picked entries are source of truth, generated
+stats merge but never create/override, stale stats labeled, static
+deterministic escaped render, refresh token by env-var name only.
+player_surface.py: two sources one surface (switch preserves
+queue/position), Liquid-Glass skin params + lite/OLED, quality badge
+real-format only, sleep timer 5-60/end-of-song fade, effect presets as
+state, synced lyric picker with translation/romanization/per-output
+delay, Wrapped history rollup, credits line.
+REJECTED: private endpoints/protocol re-implementation (donor's own
+disclaimer), librespot/Soloist engines, downloads, library editing.
+Suite 74/74.
