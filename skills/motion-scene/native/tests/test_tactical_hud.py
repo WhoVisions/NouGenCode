@@ -47,7 +47,7 @@ def test_cache_math():
 
 def test_cache_rejects_impossible():
     try:
-        cache_savings(100, 101); assert False
+        cache_savings(100, 101); raise AssertionError()
     except ValueError:
         pass
 
