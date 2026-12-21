@@ -434,6 +434,15 @@ def _call_cli(spec: Dict[str, Any], args: Dict[str, Any], timeout: float) -> Any
         return out.stdout.strip()
 
 
+def _token_safe(url: str) -> bool:
+    """A mesh token only rides over TLS, or over plain http to this box's loopback.
+    A mesh file pointing a service at http://<another host> must not leak it in clear."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme == "https" or _env("NOUGEN_MESH_ALLOW_CLEARTEXT_TOKEN") == "1":
+        return True  # the env switch is for a trusted LAN with no TLS in front
+    return parts.scheme == "http" and (parts.hostname or "") in ("127.0.0.1", "localhost", "::1")
+
+
 def _call_http(spec: Dict[str, Any], args: Dict[str, Any], at: Optional[str], timeout: float) -> Any:
     service = spec.get("service") or spec["repo"]
     base = endpoint(service, at)
@@ -444,7 +453,7 @@ def _call_http(spec: Dict[str, Any], args: Dict[str, Any], at: Optional[str], ti
     data = None
     headers = {"User-Agent": f"nougen-mesh/{MESH_VERSION}", "Accept": "application/json"}
     token = _env(f"NOUGEN_{service.upper().replace('-', '_')}_TOKEN") or _env("NOUGEN_MESH_TOKEN")
-    if token:
+    if token and _token_safe(url):
         headers["Authorization"] = f"Bearer {token}"
     rpc = spec.get("rpc")
     if rpc:                                  # an MCP server over HTTP: JSON-RPC tools/call

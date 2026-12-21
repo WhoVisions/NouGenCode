@@ -306,3 +306,18 @@ def test_scan_subcommand_takes_a_path(tmp_path, monkeypatch, capsys):
     assert cli.main() == 0
     out = json.loads(capsys.readouterr().out)
     assert out["target_root"] == str((tmp_path / "a.py").resolve()) and out["files_scanned"] == 1
+
+
+def test_mesh_token_never_sent_in_clear_to_another_host():
+    from nougencode.nougen_mesh import _token_safe
+    assert _token_safe("https://mesh.example/x")
+    assert _token_safe("http://127.0.0.1:8790/x")
+    assert _token_safe("http://localhost:1/x")
+    assert not _token_safe("http://10.0.0.5:8790/x")
+    assert not _token_safe("http://mesh.example/x")
+
+
+def test_mesh_cleartext_token_opt_in(monkeypatch):
+    from nougencode.nougen_mesh import _token_safe
+    monkeypatch.setenv("NOUGEN_MESH_ALLOW_CLEARTEXT_TOKEN", "1")
+    assert _token_safe("http://10.0.0.5:8790/x")
