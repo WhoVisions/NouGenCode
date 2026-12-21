@@ -45,7 +45,9 @@ def _all_text(root: Path) -> str:
     return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in root.rglob("*") if p.is_file())
 
 
-def test_sanitize_redacts_keys_ips_paths_and_names():
+def test_sanitize_redacts_keys_ips_paths_and_names(monkeypatch):
+    from nougencode import siblings
+    monkeypatch.setattr(siblings, "known_node_names", lambda: ["blade"])   # as the mesh would report
     out = sanitize_text(f"Dave uses {NVAPI} on 10.0.0.7 at C:\\Users\\super\\x via blade")
     assert NVAPI not in out
     assert "10.0.0.7" not in out and "Dave" not in out and "blade" not in out
@@ -77,7 +79,9 @@ def test_summary_has_structure_but_no_credentials(cfg_dir):
     assert NVAPI not in json.dumps(s)
 
 
-def test_recurse_writes_clean_skill_package(cfg_dir, tmp_path):
+def test_recurse_writes_clean_skill_package(cfg_dir, tmp_path, monkeypatch):
+    from nougencode import siblings
+    monkeypatch.setattr(siblings, "known_node_names", lambda: ["WhoArt"])   # as the mesh would report
     dest = tmp_path / "skills"
     out = recurse_opencode(dest, config_dir=cfg_dir)
     assert out == dest / "opencode-nougen"
