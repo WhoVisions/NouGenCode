@@ -103,7 +103,7 @@ def test_gated_actions_refused_without_allow():
     m = Macro("x", [Condition("hotkey", "hotkey")],
               [Action("run", "anything")])
     try:
-        Engine([m]); assert False
+        Engine([m]); raise AssertionError()
     except ValueError as exc:
         assert "gated" in str(exc)
     m.allow = ("run",)
@@ -115,7 +115,7 @@ def test_gated_nested_in_sequence_refused():
     m = Macro("x", [Condition("hotkey", "hotkey")],
               [Action("sequence", steps=[Action("http", "u")])])
     try:
-        Engine([m]); assert False
+        Engine([m]); raise AssertionError()
     except ValueError:
         pass
 
@@ -219,12 +219,12 @@ def test_run_once_and_validation():
     assert e.tick({"scene": "Game"}, 2) == []
     bad = Macro("b", [Condition("nope")], [Action("screenshot")])
     try:
-        Engine([bad]); assert False
+        Engine([bad]); raise AssertionError()
     except ValueError:
         pass
     dup = [scene_macro(), scene_macro()]
     try:
-        Engine(dup); assert False
+        Engine(dup); raise AssertionError()
     except ValueError:
         pass
 
