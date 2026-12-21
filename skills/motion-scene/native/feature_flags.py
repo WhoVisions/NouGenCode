@@ -371,7 +371,7 @@ class FlagBundle:
         return bool(self.flags.get(name.partition(".")[0],{}).get("should_apply"))
 
 def csp_connect_src(region: str="GLOBAL", custom_base: str|None=None) -> str:
-    r=normalize_region(region)
+    normalize_region(region)  # validates; raises on an unknown region
     hosts=["'self'","https://*.confidence.dev"]
     if custom_base:
         if not custom_base.startswith("https://"): raise ValueError("custom base must be https")

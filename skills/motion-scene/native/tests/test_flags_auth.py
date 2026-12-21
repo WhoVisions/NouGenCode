@@ -47,7 +47,7 @@ def test_debug_snapshot_no_exposure():
     assert s["msg"]["stored"] and not s["msg"]["active"] and not p.exposures
 def test_secret_not_in_repr(): assert "s3cr3t" not in repr(provider())
 def test_resolver_url_gate():
-    try: FlagProvider(resolve_base_url="http://evil.example"); assert False
+    try: FlagProvider(resolve_base_url="http://evil.example"); raise AssertionError()
     except ValueError: pass
     p=FlagProvider(resolve_base_url="https://resolver.example/")
     assert p.resolve_url.endswith("/v1/flags:resolve") and p.apply_url.endswith("/v1/flags:apply")
@@ -57,7 +57,7 @@ def test_redirect_rules():
     r=RedirectReceiver("nougen","callback"); assert r.matches("nougen://callback/callback")
     for bad in [lambda: RedirectReceiver("https","x.example"),
                 lambda: RedirectReceiver("http","evil.example")]:
-        try: bad(); assert False
+        try: bad(); raise AssertionError()
         except ValueError: pass
 def test_auth_surface():
     assert auth_surface(True)=="spotify_app" and auth_surface(False)=="custom_tab"
@@ -66,7 +66,7 @@ def test_pkce_flow():
     f=PkceFlow("cid",RedirectReceiver("nougen","callback"))
     url=f.authorize_url(); assert "code_challenge_method=S256" in url and "secret" not in url
     assert f.check_callback(f"nougen://callback/callback?code=abc&state={f._state}")=="abc"
-    try: f.check_callback("nougen://callback/callback?code=abc&state=wrong"); assert False
+    try: f.check_callback("nougen://callback/callback?code=abc&state=wrong"); raise AssertionError()
     except ValueError: pass
 def test_token_store_0600():
     with tempfile.TemporaryDirectory() as d:
@@ -80,10 +80,10 @@ def test_preflight():
     assert preflight(AdsRequest("DELETE","/nope"),spec)
 def test_campaign_draft_gate():
     c=CampaignDraft("Promo",100,targeting={"country":"US"})
-    try: c.launch(approved=False,budget_cap=200); assert False
+    try: c.launch(approved=False,budget_cap=200); raise AssertionError()
     except PermissionError: pass
     assert c.launch(approved=True,budget_cap=200).status=="launched"
-    try: CampaignDraft("X",999,targeting={"a":1}).launch(True,200); assert False
+    try: CampaignDraft("X",999,targeting={"a":1}).launch(True,200); raise AssertionError()
     except ValueError: pass
 
 if __name__=="__main__":
@@ -92,7 +92,7 @@ if __name__=="__main__":
     print(f"{len(fns)}/{len(fns)} passed")
 
 # --- web-api-ts-sdk amendment ---
-from web_api_client import WebApiClient, SdkConfig, ApiError
+from web_api_client import WebApiClient, SdkConfig
 def fake_client(responses):
     calls=[]
     def fetch(url, init):
@@ -101,11 +101,11 @@ def fake_client(responses):
     c.config=SdkConfig(fetch=fetch); c.tokens=TokenSet(access="tok",expires_at=9e18)
     return c,calls
 def test_client_credentials_server_only():
-    try: WebApiClient.with_client_credentials("c","s",server_side=False); assert False
+    try: WebApiClient.with_client_credentials("c","s",server_side=False); raise AssertionError()
     except PermissionError: pass
     assert "s3cret" not in repr(WebApiClient.with_client_credentials("c","s3cret",server_side=True))
 def test_redirect_gate():
-    try: WebApiClient.with_user_authorization("c","http://evil.example"); assert False
+    try: WebApiClient.with_user_authorization("c","http://evil.example"); raise AssertionError()
     except ValueError: pass
 def test_typed_endpoint_and_hooks():
     seen=[]; c,calls=fake_client([(200,{},{"item":{"name":"x"}})])
@@ -121,7 +121,7 @@ def test_401_refresh_retry():
     assert c.queue()=={"ok":2}
 def test_search_validation_and_paginate():
     c,_=fake_client([(200,{},{"items":[2],"next":None})])
-    try: c.search("  "); assert False
+    try: c.search("  "); raise AssertionError()
     except ValueError: pass
     assert list(c.paginate({"items":[1],"next":"https://api.spotify.com/v1/x"}))==[1,2]
 
@@ -130,19 +130,19 @@ from feature_flags import (EvaluationContext, OpenFeatureRegistry,
                            normalize_region, ErrorCode)
 def test_region_normalize():
     assert normalize_region("europe")=="EU" and normalize_region("USA")=="US"
-    try: normalize_region("moon"); assert False
+    try: normalize_region("moon"); raise AssertionError()
     except ValueError: pass
 def test_context_immutable_builder():
     c=EvaluationContext().with_targeting_key("dave").with_custom_field("country","US")
     c2=c.with_custom_field("country","SE")
     assert c.as_dict()["country"]=="US" and c2.as_dict()["country"]=="SE"
-    try: c.with_custom_field("x",{"a":1}); assert False
+    try: c.with_custom_field("x",{"a":1}); raise AssertionError()
     except ValueError: pass
 def test_singleton_client_typed_and_context_isolation():
     OpenFeatureRegistry.reset_for_tests()
     reg=OpenFeatureRegistry.singleton(); p=provider().initialise()
     reg.set_provider(p)
-    try: reg.set_provider(p); assert False
+    try: reg.set_provider(p); raise AssertionError()
     except RuntimeError: pass
     client=reg.create_client("overlay")
     ctx=EvaluationContext().with_targeting_key("dave").with_custom_field("country","SE")
@@ -162,7 +162,7 @@ def test_provider_config_timeout_region_url():
     assert c.disable_telemetry is True  # native default off
     for bad in [lambda: ProviderConfig(timeout_ms=1),
                 lambda: ProviderConfig(resolve_base_url="http://evil.example")]:
-        try: bad(); assert False
+        try: bad(); raise AssertionError()
         except ValueError: pass
 def test_logger_redacts_and_telemetry_opt_in():
     seen=[]
@@ -180,13 +180,13 @@ from feature_flags import (MigrationPlan, telemetry_allowed, agent_telemetry_eve
 def test_migration_plan_first():
     m=MigrationPlan("optimizely",{"a":"b"})
     assert m.phases[0]=="access"
-    try: m.execute(); assert False
+    try: m.execute(); raise AssertionError()
     except PermissionError: pass
     assert m.execute(approved=True)["flags_migrated"]==1
 def test_plugin_telemetry_and_mcp_gates():
     assert not telemetry_allowed({"CONFIDENCE_TELEMETRY":"false"})
     assert not telemetry_allowed({"CI":"1"}) and telemetry_allowed({})
-    try: agent_telemetry_event("s","x","done",error="boom happened"); assert False
+    try: agent_telemetry_event("s","x","done",error="boom happened"); raise AssertionError()
     except ValueError: pass
     assert mcp_call_allowed("docs",write=False) and not mcp_call_allowed("docs",write=True,approved=True)
     assert not mcp_call_allowed("flags",write=True) and mcp_call_allowed("flags",write=True,approved=True)

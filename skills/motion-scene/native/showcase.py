@@ -13,7 +13,7 @@ never value. No Jekyll/Actions/GraphQL dependency.
 """
 from __future__ import annotations
 import html
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 @dataclass
 class ShowcaseEntry:
@@ -35,7 +35,7 @@ def merge_generated(curated, generated, fetched_at_ms):
     Generated data never creates entries and never overrides curated
     title/blurb/url/category — curation wins, stats are decoration."""
     by_slug = {e.slug: e for e in curated}
-    merged, dropped = [], []
+    dropped = []
     for e in curated: e.validate()
     for g in generated:
         slug = g.get("slug","")

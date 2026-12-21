@@ -8,7 +8,7 @@ librespot/Soloist playback engines, downloads/offline ripping, library
 editing. Overlay stays read-only state over official routes.
 """
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 SOURCES = ("spotify", "youtube_music")
 

@@ -21,15 +21,15 @@ def test_paused_freezes():
     t=Track("spotify","T","A",duration_ms=10000,progress_ms=100,playing=False)
     assert t.progress_at(99999)==100
 def test_fake_track_refused():
-    try: Track("spotify"," ","A").validate(); assert False
+    try: Track("spotify"," ","A").validate(); raise AssertionError()
     except ValueError: pass
 def test_http_art_refused():
-    try: Track("spotify","T","A",art_url="http://x").validate(); assert False
+    try: Track("spotify","T","A",art_url="http://x").validate(); raise AssertionError()
     except ValueError: pass
 def test_pkce_challenge():
     v,c=pkce_pair("a"*43); assert c and "=" not in c and v!=c
 def test_redirect_allowlist_exact():
-    try: authorize_params("spotify","id","https://evil/cb",("https://ok/cb",),"s"*20,"ch"); assert False
+    try: authorize_params("spotify","id","https://evil/cb",("https://ok/cb",),"s"*20,"ch"); raise AssertionError()
     except ValueError: pass
 def test_no_secret_in_authorize_params():
     p=authorize_params("spotify","id","https://ok/cb",("https://ok/cb",),"s"*20,"ch")
@@ -53,7 +53,7 @@ def test_hide_art_and_hero_skin():
     assert "<img" not in h and "#FFD24A" in h
 def test_spec_ranges():
     for bad in (WidgetSpec(auto_hide_s=-1),WidgetSpec(poll_ms=10),WidgetSpec(skin="x")):
-        try: bad.validate(); assert False
+        try: bad.validate(); raise AssertionError()
         except ValueError: pass
 
 
@@ -66,7 +66,7 @@ def test_spotify_player_state_badges():
     assert badges(t)==("E","SHUFFLE","REPEAT TRACK","PLAYLIST","Blade")
     assert t.up_next=="Next Song" and not t.can_seek and t.can_skip_next
 def test_repeat_mode_refused():
-    try: Track("spotify","T","A",repeat="forever").validate(); assert False
+    try: Track("spotify","T","A",repeat="forever").validate(); raise AssertionError()
     except ValueError: pass
 def test_fmt_and_remaining():
     assert fmt_time(61000)=="1:01" and fmt_time(3723000)=="1:02:03"
@@ -79,7 +79,7 @@ def test_marquee_and_lyric():
     assert marquee_needed("x"*29) and not marquee_needed("short")
     lines=[(0,"a"),(5000,"b"),(9000,"c")]
     assert current_lyric(lines,6000)=="b" and current_lyric(lines,-1)==""
-    try: current_lyric([(5,"x"),(1,"y")],9); assert False
+    try: current_lyric([(5,"x"),(1,"y")],9); raise AssertionError()
     except ValueError: pass
 def test_app_remote_transport_lifecycle():
     assert transport_for("spotify",True)=="subscribe" and transport_for("spotify")=="poll"

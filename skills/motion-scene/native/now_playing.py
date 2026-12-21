@@ -31,8 +31,8 @@ compact mini skin. Separate library/playback approvals + loopback
 redirect + protected-storage token keeping adopted as wiring rules.
 """
 from __future__ import annotations
-import base64, hashlib, html, json, secrets
-from dataclasses import dataclass, field
+import base64, hashlib, json, secrets
+from dataclasses import dataclass
 
 PROVIDERS = ("spotify", "youtube_music", "apple_music")
 # Minimal scopes: read current playback only. Never request library/write.
