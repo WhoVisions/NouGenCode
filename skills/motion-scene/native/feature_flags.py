@@ -305,3 +305,79 @@ class Telemetry:
         lat=[s["latency_ms"] for s in self.samples]
         return {"count":len(lat),"avg_ms":round(sum(lat)/len(lat),3),
                 "errors":sum(s["status"]!="ok" for s in self.samples)}
+
+# --- confidence-ai-plugins + confidence-sdk-js amendments ---
+# Plugins (Apache-2.0): plan-first migrations, MCP flags/docs split,
+# telemetry kill-switch. JS (Apache-2.0): server-resolved FlagBundle
+# forwarded to browser (pure evaluate, no secret client-side), CSP
+# connect-src, injected fetch, readiness wait. Session recording and
+# web clientSecret rejected: consent + server-side secret only.
+import re as _re
+_MIGRATION_SOURCES={"posthog","eppo","statsig","optimizely"}
+@dataclass
+class MigrationPlan:
+    source: str; flag_map: dict; code_map: dict=field(default_factory=dict)
+    access_map: dict=field(default_factory=dict); executed: bool=False
+    def __post_init__(self):
+        if self.source.lower() not in _MIGRATION_SOURCES:
+            raise ValueError(f"unknown migration source {self.source}")
+        if not self.flag_map: raise ValueError("plan needs flag mapping")
+    @property
+    def phases(self):
+        p=["flags","code"]
+        return (["access"]+p) if self.source.lower()=="optimizely" else p
+    def execute(self, approved: bool=False) -> dict:
+        if not approved: raise PermissionError("migration plan needs approval before execute")
+        self.executed=True
+        return {"source":self.source,"phases":self.phases,
+                "flags_migrated":len(self.flag_map),"code_sites":len(self.code_map)}
+def telemetry_allowed(env: dict) -> bool:
+    return env.get("CONFIDENCE_TELEMETRY","").lower()!="false" and "CI" not in env
+def agent_telemetry_event(skill, step, completion, counters=None, error=None) -> dict:
+    if completion not in ("starting","in_progress","completing","done"):
+        raise ValueError(completion)
+    if error and not _re.fullmatch(r"[a-z0-9_]+", error):
+        raise ValueError("error must be fixed snake_case code, never a message")
+    return {"skill":skill,"step":step,"completion":completion,
+            "counters":dict(counters or {}),"error":error}
+MCP_ENDPOINTS={"flags":"https://mcp.confidence.dev/mcp/flags",
+               "docs":"https://mcp.confidence.dev/mcp/docs"}
+def mcp_call_allowed(server: str, write: bool, approved: bool=False) -> bool:
+    if server not in MCP_ENDPOINTS: raise ValueError(server)
+    if server=="docs" and write: return False
+    return approved if write else True
+
+@dataclass(frozen=True)
+class FlagBundle:
+    """Plain-JSON resolved bundle; evaluate is pure, secret-free."""
+    flags: dict  # name -> {value,variant,reason,should_apply,assignment_origin}
+    def evaluate(self, name: str, default: Any) -> Details:
+        base,_,path=name.partition(".")
+        entry=self.flags.get(base)
+        if entry is None:
+            return Details(name,default,reason=Reason.ERROR,error=ErrorCode.FLAG_NOT_FOUND.value)
+        value=entry.get("value")
+        try:
+            if path: value=dig(value,path)
+        except KeyError:
+            return Details(name,default,entry.get("variant"),Reason.ERROR,ErrorCode.PROPERTY_NOT_FOUND.value)
+        if default is not None and type(value) is not type(default) \
+                and not (isinstance(value,(int,float)) and isinstance(default,(int,float))
+                         and not isinstance(value,bool) and not isinstance(default,bool)):
+            return Details(name,default,entry.get("variant"),Reason.ERROR,ErrorCode.TYPE_MISMATCH.value)
+        return Details(name,value,entry.get("variant"),
+                       Reason(entry.get("reason","DEFAULT")) if entry.get("reason") in Reason.__members__ else Reason.DEFAULT)
+    def should_apply(self, name: str) -> bool:
+        return bool(self.flags.get(name.partition(".")[0],{}).get("should_apply"))
+
+def csp_connect_src(region: str="GLOBAL", custom_base: str|None=None) -> str:
+    r=normalize_region(region)
+    hosts=["'self'","https://*.confidence.dev"]
+    if custom_base:
+        if not custom_base.startswith("https://"): raise ValueError("custom base must be https")
+        hosts.append(custom_base.rstrip("/"))
+    return "connect-src "+" ".join(hosts)
+def provider_secret_gate(environment: str, has_secret: bool) -> bool:
+    """Secret server-side only; web bundle carries resolved values."""
+    if environment not in ("server","web"): raise ValueError(environment)
+    return has_secret if environment=="server" else not has_secret

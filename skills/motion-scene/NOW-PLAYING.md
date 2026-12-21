@@ -115,3 +115,17 @@ logger with secret/context fields dropped, anonymous latency/status
 telemetry. Native upgrades: telemetry OFF by default (donor default
 on rejected), no debug logging of context/secret, maintenance-mode
 remote SDK path superseded by local-resolver cache already native.
+
+## Confidence AI Plugins + JS SDK (2026-12-20)
+Provenance: spotify/confidence-ai-plugins + confidence-sdk-js
+(Apache-2.0), README invariants only, nothing installed.
+Plugins: migration plan-first (flag/code mapping, Optimizely access
+phase first, execute needs approval), MCP flags vs docs split
+(docs read-only, flag writes approval-gated), agent telemetry
+kill-switch CONFIDENCE_TELEMETRY=false / CI, fixed snake_case error
+codes only. JS: server-resolved FlagBundle forwarded to browser —
+pure evaluate, dot-notation, type-mismatch coded, should_apply /
+assignment origin, no secret client-side; CSP connect-src builder;
+injected fetch + readiness wait; provider secret gate server-only.
+Rejected: session recording (consent-gated, not native), web
+clientSecret, plugin installs/MCP account creation.

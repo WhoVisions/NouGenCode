@@ -173,3 +173,29 @@ def test_logger_redacts_and_telemetry_opt_in():
     t=Telemetry(); assert t.record(5,"ok") is None and t.summary()=={"count":0}
     t2=Telemetry(enabled=True); t2.record(10,"ok"); t2.record(20,"error")
     assert t2.summary()=={"count":2,"avg_ms":15.0,"errors":1}
+
+# --- confidence-ai-plugins + confidence-sdk-js ---
+from feature_flags import (MigrationPlan, telemetry_allowed, agent_telemetry_event,
+                           mcp_call_allowed, FlagBundle, csp_connect_src, provider_secret_gate)
+def test_migration_plan_first():
+    m=MigrationPlan("optimizely",{"a":"b"})
+    assert m.phases[0]=="access"
+    try: m.execute(); assert False
+    except PermissionError: pass
+    assert m.execute(approved=True)["flags_migrated"]==1
+def test_plugin_telemetry_and_mcp_gates():
+    assert not telemetry_allowed({"CONFIDENCE_TELEMETRY":"false"})
+    assert not telemetry_allowed({"CI":"1"}) and telemetry_allowed({})
+    try: agent_telemetry_event("s","x","done",error="boom happened"); assert False
+    except ValueError: pass
+    assert mcp_call_allowed("docs",write=False) and not mcp_call_allowed("docs",write=True,approved=True)
+    assert not mcp_call_allowed("flags",write=True) and mcp_call_allowed("flags",write=True,approved=True)
+def test_flag_bundle_pure_evaluate():
+    b=FlagBundle({"promo":{"value":{"title":"Hi","n":2},"variant":"a","reason":"SPLIT","should_apply":True}})
+    assert b.evaluate("promo.title","d").value=="Hi" and b.should_apply("promo.title")
+    assert b.evaluate("promo.n","d").error=="TYPE_MISMATCH"
+    assert b.evaluate("nope","d").error=="FLAG_NOT_FOUND"
+def test_csp_and_secret_gate():
+    assert "https://*.confidence.dev" in csp_connect_src("EU")
+    assert provider_secret_gate("server",True) and not provider_secret_gate("web",True)
+    assert provider_secret_gate("web",False)
