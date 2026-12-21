@@ -1,7 +1,8 @@
 # Now Playing Overlay — native reversal
 
 Provenance: Dave donor 2026-12-20 — YouTube `8JNmYnb5SZc` transcript +
-nutty.gg named as reference only. Nothing installed, subscribed, or scraped;
+nutty.gg named as reference only; github.com/spotify
+named by Dave as the official Spotify API/SDK reference route. Nothing installed, subscribed, or scraped;
 invariants reversed into dependency-free native code.
 
 ## Invariants kept
@@ -32,7 +33,8 @@ not URL string surgery; CSS skinning; 1200×350 default, scales.
   gold karaoke accent). Same shorts/stream system.
 
 ## Wiring (next, needs Dave's provider app)
-1. Dave creates Spotify dev app, registers exact redirect URI.
+1. Official route only: Spotify Web API (github.com/spotify SDKs as
+   reference; native code stays dependency-free). Dave creates Spotify dev app, registers exact redirect URI.
 2. Client ID via secure connector flow (no secret needed with PKCE public
    client; if confidential client chosen, secret goes to Keymaker only).
 3. Server endpoint exchanges code, stores tokens in vault, serves state.
