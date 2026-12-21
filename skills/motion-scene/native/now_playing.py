@@ -11,6 +11,18 @@ OAuth 2.0 Authorization Code + PKCE, minimal scope, state+nonce, exact
 redirect allowlist, tokens server-side in vault/Keymaker only, OBS source
 gets a revocable opaque widget token (stored hashed), progress interpolated
 locally between polls, provider-normalised track model, tactical-HUD skin.
+
+Amendment (Dave, 2026-12-20): github.com/topics/spotify-ui (33 repos,
+mostly UI clones; sampled francoborrelli/spotify-react-web-client MIT and
+Chaitanya-Shahare/ytspot MIT — invariants only, no code copied) +
+official spotify/ios-sdk (App Remote: subscribe to player state/context,
+playback options/restrictions, library state, user capabilities,
+disconnect-on-background; no SDK binary/code used, Developer Terms apply).
+Native adds: context/device/shuffle/repeat/liked/explicit, up-next,
+elapsed/remaining, EQ only while playing, art-accent contrast clamp,
+long-title marquee, synced-lyric line picker, subscribe-vs-poll transport
++ connection lifecycle. Read-only overlay: controls are state badges,
+never playback commands.
 """
 from __future__ import annotations
 import base64, hashlib, html, json, secrets
@@ -28,12 +40,19 @@ class Track:
     album: str = ""; art_url: str = ""
     duration_ms: int = 0; progress_ms: int = 0; playing: bool = True
     fetched_at_ms: int = 0
+    # spotify-ui player-bar + iOS App Remote player-state invariants
+    explicit: bool = False; context: str = ""; device: str = ""
+    shuffle: bool | None = None; repeat: str = "off"  # off|context|track
+    liked: bool | None = None; up_next: str = ""
+    can_skip_next: bool = True; can_seek: bool = True
     def validate(self):
         if self.provider not in PROVIDERS: raise ValueError("unknown provider")
         if not self.title.strip(): raise ValueError("title required — no fake track")
         if self.duration_ms < 0 or self.progress_ms < 0: raise ValueError("negative time")
         if self.art_url and not self.art_url.startswith("https://"):
             raise ValueError("art must be https")
+        if self.repeat not in ("off","context","track"):
+            raise ValueError("repeat mode")
         return self
     def progress_at(self, now_ms: int) -> int:
         """Interpolate between polls; freeze when paused; clamp to duration."""
@@ -54,7 +73,15 @@ def normalize(provider: str, raw: dict, fetched_at_ms: int = 0) -> Track | None:
             (item.get("album") or {}).get("name",""),
             imgs[0]["url"] if imgs else "",
             item.get("duration_ms",0), raw.get("progress_ms",0),
-            bool(raw.get("is_playing")), fetched_at_ms).validate()
+            bool(raw.get("is_playing")), fetched_at_ms,
+            explicit=bool(item.get("explicit")),
+            context=(raw.get("context") or {}).get("type",""),
+            device=(raw.get("device") or {}).get("name",""),
+            shuffle=raw.get("shuffle_state"),
+            repeat=raw.get("repeat_state","off") or "off",
+            up_next=raw.get("up_next",""),
+            can_skip_next=not (raw.get("actions") or {}).get("disallows",{}).get("skipping_next",False),
+            can_seek=not (raw.get("actions") or {}).get("disallows",{}).get("seeking",False)).validate()
     if provider == "youtube_music":  # desktop companion bridge payload
         if not raw.get("title"): return None
         return Track(provider, raw["title"], raw.get("artist",""),
@@ -79,6 +106,7 @@ class WidgetSpec:
     width: int = 1200; height: int = 350   # donor recommended OBS size
     poll_ms: int = 3000
     skin: str = "tactical"        # tactical HUD neon/purple | hero overlay
+    show_badges: bool = True; show_times: bool = True; show_up_next: bool = True
     def validate(self):
         if not (0 <= self.auto_hide_s <= 3600): raise ValueError("auto_hide range")
         if self.width < 320 or self.height < 120: raise ValueError("too small")
@@ -123,6 +151,53 @@ def visible(track: Track | None, spec: WidgetSpec, shown_for_s: float) -> bool:
     if spec.auto_hide_s and shown_for_s >= spec.auto_hide_s: return False
     return True
 
+def fmt_time(ms: int) -> str:
+    ms=max(0,int(ms)); s=ms//1000
+    return f"{s//60}:{s%60:02d}" if s<3600 else f"{s//3600}:{s%3600//60:02d}:{s%60:02d}"
+def remaining_ms(track: Track, now_ms: int) -> int:
+    return max(0, track.duration_ms - track.progress_at(now_ms)) if track.duration_ms else 0
+def badges(track: Track) -> tuple[str,...]:
+    """Player-bar state as read-only badges (spotify-ui invariant)."""
+    out=[]
+    if track.explicit: out.append("E")
+    if track.shuffle: out.append("SHUFFLE")
+    if track.repeat!="off": out.append("REPEAT "+track.repeat.upper())
+    if track.liked: out.append("LIKED")
+    if track.context: out.append(track.context.upper())
+    if track.device: out.append(track.device)
+    return tuple(out)
+def pick_accent(rgb: tuple[int,int,int], fallback: str="#39FF14") -> str:
+    """Art-derived accent (clone invariant) clamped for dark-bg contrast."""
+    if len(rgb)!=3 or any(not 0<=c<=255 for c in rgb): return fallback
+    r,g,b=rgb; lum=(0.2126*r+0.7152*g+0.0722*b)/255
+    if lum<0.35:  # lift toward white until readable, hue preserved-ish
+        k=(0.35-lum)/max(1e-9,1-lum); r,g,b=[round(c+(255-c)*k) for c in rgb]
+    return f"#{r:02X}{g:02X}{b:02X}"
+def marquee_needed(title: str, max_chars: int=28) -> bool:
+    return len(title.strip())>max_chars
+def current_lyric(lines: list[tuple[int,str]], progress_ms: int) -> str:
+    """Synced-lyrics invariant: last line at/before progress; '' before first.
+    Lines must be time-sorted; unsorted input refused, never guessed."""
+    if any(lines[i][0]>lines[i+1][0] for i in range(len(lines)-1)):
+        raise ValueError("lyric lines unsorted")
+    cur=""
+    for t,text in lines:
+        if t<=progress_ms: cur=text
+        else: break
+    return cur
+# iOS App Remote invariants: subscribe (push) beats poll; lifecycle explicit.
+TRANSPORTS=("poll","subscribe")
+def transport_for(provider: str, app_remote: bool=False) -> str:
+    return "subscribe" if (provider=="spotify" and app_remote) else "poll"
+_LIFECYCLE={"disconnected":{"connecting"},"connecting":{"connected","disconnected"},
+ "connected":{"background","disconnected"},"background":{"connecting","disconnected"}}
+def lifecycle_ok(a: str, b: str) -> bool:
+    """disconnect on background, reconnect on active (ios-sdk courtesy rule)."""
+    return b in _LIFECYCLE.get(a,set())
+def can_play_on_demand(capabilities: dict) -> bool:
+    """User-capabilities invariant: Premium gate, unknown = False."""
+    return bool(capabilities.get("can_play_on_demand"))
+
 def render_html(spec: WidgetSpec, endpoint: str = "/now-playing/state") -> str:
     """Self-contained OBS browser source. Polls OUR endpoint (widget token
     header/cookie server-side session), never provider APIs, never secrets.
@@ -139,9 +214,18 @@ def render_html(spec: WidgetSpec, endpoint: str = "/now-playing/state") -> str:
 #np.on{{opacity:1}}img{{width:280px;height:280px;object-fit:cover;border:1px solid #B26BFF}}
 #t{{font-size:54px;font-weight:700;line-height:1.05}}#a{{font-size:34px;color:#B26BFF}}
 #bar{{height:10px;background:#123;margin-top:20px}}#fill{{height:100%;background:{accent};width:0}}
-#src{{font-size:18px;letter-spacing:.25em;color:{accent}}}</style>
+#src{{font-size:18px;letter-spacing:.25em;color:{accent}}}
+#meta{{font-size:22px;color:#9fd8a8}}#times{{font-size:24px;color:#E8FFE8}}
+.eq{{display:inline-flex;gap:3px;vertical-align:middle;margin-left:14px}}
+.eq i{{width:5px;height:14px;background:{accent};animation:eq .7s ease-in-out infinite alternate}}
+.eq i:nth-child(2){{animation-delay:.18s}}.eq i:nth-child(3){{animation-delay:.36s}}
+.paused .eq i{{animation-play-state:paused;height:5px}}
+@keyframes eq{{from{{transform:scaleY(.3)}}to{{transform:scaleY(1)}}}}
+.marquee{{white-space:nowrap;overflow:hidden;animation:mq 9s linear infinite alternate}}
+@keyframes mq{{from{{text-indent:0}}to{{text-indent:-35%}}}}
+@media (prefers-reduced-motion:reduce){{.eq i,.marquee{{animation:none}}}}</style>
 <div id=np>{'' if spec.hide_art else '<img id=art alt="">'}
-<div style=flex:1><div id=src>NOW PLAYING</div><div id=t></div><div id=a></div>
+<div style=flex:1><div><span id=src>NOW PLAYING</span><span class=eq><i></i><i></i><i></i></span></div><div id=t></div><div id=a></div><div id=meta></div><div id=times></div>
 <div id=bar><div id=fill></div></div></div></div>
 <script>const C={cfg};let cur=null,shown=0;
 async function tick(){{try{{const r=await fetch(C.endpoint,{{credentials:'same-origin'}});
@@ -153,8 +237,18 @@ el.dataset.k=cur.title+cur.artist;
 document.getElementById('t').textContent=cur.title;
 document.getElementById('a').textContent=cur.artist;
 document.getElementById('src').textContent='NOW PLAYING · '+cur.provider.replace('_',' ').toUpperCase();
+document.getElementById('t').classList.toggle('marquee',cur.title.length>28);
+const bd=[];if(cur.explicit)bd.push('E');if(cur.shuffle)bd.push('SHUFFLE');
+if(cur.repeat&&cur.repeat!=='off')bd.push('REPEAT '+cur.repeat.toUpperCase());
+if(cur.liked)bd.push('LIKED');if(cur.context)bd.push(cur.context.toUpperCase());
+if(cur.device)bd.push(cur.device);if(cur.up_next)bd.push('NEXT: '+cur.up_next);
+document.getElementById('meta').textContent=bd.join(' · ');
+el.classList.toggle('paused',!cur.playing);
 const art=document.getElementById('art');if(art&&cur.art_url)art.src=cur.art_url}}
 el.classList.toggle('on',!(C.autoHide&&(Date.now()-shown)/1000>=C.autoHide));
+const fmt=ms=>{{ms=Math.max(0,ms);const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}};
+const prog=cur.progress_ms+(cur.playing?Date.now()-cur.fetched_at_ms:0);
+document.getElementById('times').textContent=cur.duration_ms?fmt(prog)+' / -'+fmt(cur.duration_ms-prog):'';
 if(cur.duration_ms)document.getElementById('fill').style.width=
  Math.min(100,100*(cur.progress_ms+(cur.playing?Date.now()-cur.fetched_at_ms:0))/cur.duration_ms)+'%'}}
 setInterval(tick,C.poll);tick();</script>"""

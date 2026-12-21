@@ -56,6 +56,42 @@ def test_spec_ranges():
         try: bad.validate(); assert False
         except ValueError: pass
 
+
+def test_spotify_player_state_badges():
+    t=normalize("spotify",{"is_playing":True,"progress_ms":61000,"shuffle_state":True,
+      "repeat_state":"track","context":{"type":"playlist"},"device":{"name":"Blade"},
+      "up_next":"Next Song","actions":{"disallows":{"seeking":True}},
+      "item":{"name":"S","duration_ms":200000,"explicit":True,"artists":[{"name":"A"}],
+       "album":{"name":"Al","images":[]}}},0)
+    assert badges(t)==("E","SHUFFLE","REPEAT TRACK","PLAYLIST","Blade")
+    assert t.up_next=="Next Song" and not t.can_seek and t.can_skip_next
+def test_repeat_mode_refused():
+    try: Track("spotify","T","A",repeat="forever").validate(); assert False
+    except ValueError: pass
+def test_fmt_and_remaining():
+    assert fmt_time(61000)=="1:01" and fmt_time(3723000)=="1:02:03"
+    t=Track("spotify","T","A",duration_ms=200000,progress_ms=61000,fetched_at_ms=0)
+    assert remaining_ms(t,9000)==130000
+def test_pick_accent_contrast_and_fallback():
+    assert pick_accent((10,10,10))!="#0A0A0A" and pick_accent((300,0,0))=="#39FF14"
+    assert pick_accent((57,255,20))=="#39FF14"
+def test_marquee_and_lyric():
+    assert marquee_needed("x"*29) and not marquee_needed("short")
+    lines=[(0,"a"),(5000,"b"),(9000,"c")]
+    assert current_lyric(lines,6000)=="b" and current_lyric(lines,-1)==""
+    try: current_lyric([(5,"x"),(1,"y")],9); assert False
+    except ValueError: pass
+def test_app_remote_transport_lifecycle():
+    assert transport_for("spotify",True)=="subscribe" and transport_for("spotify")=="poll"
+    assert lifecycle_ok("connected","background") and lifecycle_ok("background","connecting")
+    assert not lifecycle_ok("disconnected","connected")
+    assert can_play_on_demand({"can_play_on_demand":True}) and not can_play_on_demand({})
+def test_render_player_bar_invariants():
+    h=render_html(WidgetSpec())
+    for x in ("prefers-reduced-motion","marquee","SHUFFLE","NEXT: ","paused"):
+        assert x in h
+    assert "api.spotify.com" not in h and "access_token" not in h
+
 if __name__=="__main__":
     fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()

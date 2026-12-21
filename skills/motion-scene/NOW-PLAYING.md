@@ -39,3 +39,23 @@ not URL string surgery; CSS skinning; 1200×350 default, scales.
    client; if confidential client chosen, secret goes to Keymaker only).
 3. Server endpoint exchanges code, stores tokens in vault, serves state.
 4. OBS browser source → local overlay URL + widget token; rotate anytime.
+
+## Amendment 2026-12-20 — spotify-ui topic + spotify/ios-sdk
+Provenance: github.com/topics/spotify-ui (33 public repos, mostly UI
+clones; sampled francoborrelli/spotify-react-web-client and
+Chaitanya-Shahare/ytspot, both MIT — invariants only, zero code copied,
+nothing installed) + official github.com/spotify/ios-sdk (App Remote;
+no SDK binary/code used; Spotify Developer Terms govern any wiring).
+Rejected: full clone/sidebar/library/search surfaces (overlay is
+read-only), playback commands, ad-stripping, token-in-redirect-URL.
+Native adds (23/23 tests): player-bar state badges (explicit, shuffle,
+repeat off/context/track, liked, context, device), up-next, elapsed /
+remaining times, EQ bars animated only while playing, art-derived
+accent with contrast clamp (`pick_accent`), long-title marquee,
+synced-lyric line picker (`current_lyric`, unsorted refused),
+prefers-reduced-motion. App Remote invariants: subscribe-to-player-state
+transport preferred over poll when available, explicit connection
+lifecycle (disconnect on background, reconnect on active), playback
+restrictions (can_skip_next/can_seek), user-capabilities Premium gate
+(unknown = False). Controls remain state only — overlay never commands
+playback; scopes stay read-only (app-remote-control NOT requested).
