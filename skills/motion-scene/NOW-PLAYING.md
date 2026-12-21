@@ -73,3 +73,21 @@ ID only (PKCE), tokens in protected storage/Keymaker, Premium gate
 for playback (browse/read may work free — never promise). Rejected:
 local playback engine, EQ/visualizers/MilkDrop, Winamp skins, library
 editing — overlay stays read-only state. 27/27 tests.
+
+## Confidence flags + Android auth + Ads agentic (2026-12-20)
+Provenance: spotify/confidence-sdk-android (Apache-2.0),
+spotify/android-auth, spotify/ads-agentic-tools — README invariants
+reversed native, no code copied, nothing installed.
+- feature_flags.py: OpenFeature-shaped typed Details (value/variant/
+  reason/error), struct dot-notation, deterministic bucket split,
+  targeting, prefetch cache FetchAndActivate vs ActivateAndFetchAsync,
+  storage Empty/Fresh/Stale (unknown=stale), exposure apply dedupe,
+  event tracking, visitor-id default/custom/disabled, debug stored-vs-
+  active snapshot with no side effects, local-resolver URL gate,
+  secret never in repr/URL. Overlay A/B: skin variants per viewer.
+- spotify_auth.py: declared redirect receiver (https autoVerify,
+  http loopback only), Custom Tabs never WebView, auth/store flavor
+  fallback, PKCE S256 + state, tokens atomic 0600, refresh skew;
+  ads preflight vs OpenAPI paths + attribution gate, campaign
+  draft-by-default, launch approval + budget cap. No spend automated.
+Tests: test_flags_auth.py 20/20 (suite total 47/47 with now-playing).
