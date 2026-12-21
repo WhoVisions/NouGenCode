@@ -17,3 +17,11 @@ Invariants in `native/effect3d.py` (26 tests):
 - Diagnostics fix list, never mutates: bounds overflow, backface mirror,
   edge-on collapse, filter-order (last), AA supersample factor from area
   ratio, 0.5px UV inset/premultiply white-edge-bleed guard.
+
+JS engine (lane report 2026-12-21, folded into this PR):
+- `native/fx-3d-engine.js` + `native/fx-3d-controller.html`, spec
+  `FX-3D-ENGINE.md` (incl. QMatrix4x4 composer spec, spec-only).
+- window.NouGen3D.set / fromConfig / loadConfig (fx_3d.json) on
+  #show #term #chat #lower; presets flat/cockpit/isometric(±45)/
+  coin-flip/card-tilt/idle-float; GPU transform only.
+- 23 JS tests; 49/49 total with the Python core.
