@@ -1,4 +1,4 @@
-import math, os, sys
+import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from effect3d import *
 
@@ -35,20 +35,20 @@ def test_fov_wider_more_distortion():
     wide = corners(Effect3D(rotation_y=20, fov_deg=90), W, H)
     assert narrow != wide
     # extreme FOV + wide source: corner crosses camera plane -> guard fires
-    try: corners(Effect3D(rotation_y=30, fov_deg=120), W, H); assert False
+    try: corners(Effect3D(rotation_y=30, fov_deg=120), W, H); raise AssertionError()
     except ValueError: pass
 def test_position_z_toward_viewer_grows():
     cs = corners(Effect3D(position_z=200), W, H)
     assert cs[1][0] > W and cs[0][0] < 0
 def test_camera_plane_guard():
-    try: corners(Effect3D(position_z=10**7), W, H); assert False
+    try: corners(Effect3D(position_z=10**7), W, H); raise AssertionError()
     except ValueError: pass
 def test_donor_rotation_limit():
-    try: Effect3D(rotation_x=181).validate(); assert False
+    try: Effect3D(rotation_x=181).validate(); raise AssertionError()
     except ValueError: pass
 def test_bad_mode_and_fov():
     for fx in (Effect3D(mode="cornerpin"), Effect3D(fov_deg=0)):
-        try: fx.validate(); assert False
+        try: fx.validate(); raise AssertionError()
         except ValueError: pass
 def test_homography_matches_corners():
     fx = Effect3D(rotation_x=20, rotation_y=-15, rotation_z=5)
@@ -67,7 +67,7 @@ def test_tween_angle_shortest_seam():
     mid = tween(Effect3D(rotation_z=170), Effect3D(rotation_z=-170), 0.5, "linear")
     assert abs(abs(mid.rotation_z) - 180) < 1e-9  # through 180, not back through 0
 def test_tween_mode_mismatch():
-    try: tween(Effect3D(), Effect3D(mode="orthographic"), .5); assert False
+    try: tween(Effect3D(), Effect3D(mode="orthographic"), .5); raise AssertionError()
     except ValueError: pass
 def test_wrap_deg():
     assert wrap_deg(270) == -90 and wrap_deg(-180) == 180 and wrap_deg(45) == 45
