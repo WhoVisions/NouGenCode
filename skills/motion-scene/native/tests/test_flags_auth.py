@@ -124,3 +124,52 @@ def test_search_validation_and_paginate():
     try: c.search("  "); assert False
     except ValueError: pass
     assert list(c.paginate({"items":[1],"next":"https://api.spotify.com/v1/x"}))==[1,2]
+
+# --- confidence-sdk-rust amendment ---
+from feature_flags import (EvaluationContext, OpenFeatureRegistry,
+                           normalize_region, ErrorCode)
+def test_region_normalize():
+    assert normalize_region("europe")=="EU" and normalize_region("USA")=="US"
+    try: normalize_region("moon"); assert False
+    except ValueError: pass
+def test_context_immutable_builder():
+    c=EvaluationContext().with_targeting_key("dave").with_custom_field("country","US")
+    c2=c.with_custom_field("country","SE")
+    assert c.as_dict()["country"]=="US" and c2.as_dict()["country"]=="SE"
+    try: c.with_custom_field("x",{"a":1}); assert False
+    except ValueError: pass
+def test_singleton_client_typed_and_context_isolation():
+    OpenFeatureRegistry.reset_for_tests()
+    reg=OpenFeatureRegistry.singleton(); p=provider().initialise()
+    reg.set_provider(p)
+    try: reg.set_provider(p); assert False
+    except RuntimeError: pass
+    client=reg.create_client("overlay")
+    ctx=EvaluationContext().with_targeting_key("dave").with_custom_field("country","SE")
+    assert client.get_string_details("gate","d",ctx).value=="d"  # targeting miss
+    assert p._context["country"]=="US"  # shared context untouched
+    assert client.get_string_details("msg.message","d").value=="hi"
+    assert client.get_int_details("msg.n",0).value==3
+    assert client.get_string_details("msg.n","d").error==ErrorCode.TYPE_MISMATCH.value
+    assert client.get_string_details("nope.x","d").error==ErrorCode.FLAG_NOT_FOUND.value
+    OpenFeatureRegistry.reset_for_tests()
+
+# --- confidence-sdk-python amendment ---
+from feature_flags import ProviderConfig, Telemetry
+def test_provider_config_timeout_region_url():
+    c=ProviderConfig(region="eu",timeout_ms=500,resolve_base_url="https://r.example/")
+    assert c.region=="EU" and c.resolve_url.endswith("/v1/flags:resolve")
+    assert c.disable_telemetry is True  # native default off
+    for bad in [lambda: ProviderConfig(timeout_ms=1),
+                lambda: ProviderConfig(resolve_base_url="http://evil.example")]:
+        try: bad(); assert False
+        except ValueError: pass
+def test_logger_redacts_and_telemetry_opt_in():
+    seen=[]
+    class L:
+        def info(self,m): seen.append(m)
+    safe=ProviderConfig(logger=L()).log("info","resolve",flag="x",client_secret="no",targeting_key="dave")
+    assert safe=={"flag":"x"} and "no" not in seen[0] and "dave" not in seen[0]
+    t=Telemetry(); assert t.record(5,"ok") is None and t.summary()=={"count":0}
+    t2=Telemetry(enabled=True); t2.record(10,"ok"); t2.record(20,"error")
+    assert t2.summary()=={"count":2,"avg_ms":15.0,"errors":1}

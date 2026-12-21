@@ -99,3 +99,19 @@ web_api_client.py: factories user-PKCE / client-credentials
 (mixed auth), auto-refresh + 401 refresh-retry, 429 Retry-After,
 SdkConfig hooks fetch/before/after/deserializer/validator/error/
 caching, typed read endpoints, pagination. Transport injected.
+
+## Confidence Rust + Python (2026-12-20)
+Provenance: spotify/confidence-sdk-rust + confidence-sdk-python
+(both Apache-2.0), README invariants reversed native, no code/install.
+Rust: provider registered once on singleton (replace explicit),
+named clients, immutable EvaluationContext builder (targeting key +
+scalar custom fields), per-evaluation context override that never
+mutates shared provider context (server-safe), typed bool/string/
+int/float/object detail getters, coded errors (FLAG_NOT_FOUND /
+TYPE_MISMATCH / PROVIDER_NOT_READY / PROPERTY_NOT_FOUND), region
+normalization EU/US/GLOBAL. Python: ProviderConfig timeout budget
+100–30000ms (default 10000), custom resolve URL gate, injected
+logger with secret/context fields dropped, anonymous latency/status
+telemetry. Native upgrades: telemetry OFF by default (donor default
+on rejected), no debug logging of context/secret, maintenance-mode
+remote SDK path superseded by local-resolver cache already native.
