@@ -23,6 +23,12 @@ elapsed/remaining, EQ only while playing, art-accent contrast clamp,
 long-title marquee, synced-lyric line picker, subscribe-vs-poll transport
 + connection lifecycle. Read-only overlay: controls are state badges,
 never playback commands.
+
+Spotifast amendment (Dave, 2026-12-20): crmne/spotifast, MIT, Rust native
+client — invariants only, no code/install/librespot. Adds Connect-push
+refresh coalescing, lyrics fallback+cache, device ranking, demo mode,
+compact mini skin. Separate library/playback approvals + loopback
+redirect + protected-storage token keeping adopted as wiring rules.
 """
 from __future__ import annotations
 import base64, hashlib, html, json, secrets
@@ -111,7 +117,7 @@ class WidgetSpec:
         if not (0 <= self.auto_hide_s <= 3600): raise ValueError("auto_hide range")
         if self.width < 320 or self.height < 120: raise ValueError("too small")
         if not (1000 <= self.poll_ms <= 30000): raise ValueError("poll range")
-        if self.skin not in ("tactical","hero"): raise ValueError("skin")
+        if self.skin not in ("tactical","hero","mini"): raise ValueError("skin")
         return self
 
 # --- Secure OAuth design (design + pure helpers; network/vault injected) ---
@@ -197,6 +203,40 @@ def lifecycle_ok(a: str, b: str) -> bool:
 def can_play_on_demand(capabilities: dict) -> bool:
     """User-capabilities invariant: Premium gate, unknown = False."""
     return bool(capabilities.get("can_play_on_demand"))
+
+# --- Spotifast invariants (crmne/spotifast MIT, reversed native) ---
+class RefreshCoalescer:
+    """Connect push -> refresh, coalesced: >=1s apart, never while a read is
+    pending (fold into ONE follow-up), position ticks never refresh,
+    self-device pushes ignored, volume-only needs no extra request."""
+    def __init__(self, min_gap_ms: int=1000):
+        self.min_gap_ms=min_gap_ms; self.last_ms=-10**9
+        self.pending=False; self.followup=False
+    def on_push(self, now_ms: int, kind: str, self_device: bool=False) -> str:
+        if kind in ("position","volume"): return "ignore"
+        if self_device: return "ignore"
+        if self.pending or now_ms-self.last_ms<self.min_gap_ms:
+            self.followup=True; return "fold"
+        self.pending=True; self.last_ms=now_ms; return "refresh"
+    def read_done(self, now_ms: int) -> str:
+        self.pending=False
+        if self.followup and now_ms-self.last_ms>=self.min_gap_ms:
+            self.followup=False; self.pending=True; self.last_ms=now_ms
+            return "refresh"
+        return "idle" if not self.followup else "wait"
+def lyric_source(spotify_ok: bool, lrclib_ok: bool, cached: bool) -> str:
+    """Lyrics fallback chain; stale cache beats blank during outage."""
+    if spotify_ok: return "spotify"
+    if lrclib_ok: return "lrclib"
+    return "cache" if cached else "none"
+def rank_devices(devices: list[dict]) -> list[dict]:
+    """Frequent/recent outputs rise; active first. Pure, stable."""
+    return sorted(devices, key=lambda d:(not d.get("active"),
+        -d.get("uses",0), -d.get("last_used_ms",0), d.get("name","")))
+def demo_track() -> Track:
+    """No-account demo invariant — labeled DEMO, never passed as real."""
+    return Track("spotify","DEMO — no account connected","NouGen",
+                 duration_ms=180000, progress_ms=42000).validate()
 
 def render_html(spec: WidgetSpec, endpoint: str = "/now-playing/state") -> str:
     """Self-contained OBS browser source. Polls OUR endpoint (widget token

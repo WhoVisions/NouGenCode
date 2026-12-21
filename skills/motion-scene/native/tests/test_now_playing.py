@@ -92,6 +92,25 @@ def test_render_player_bar_invariants():
         assert x in h
     assert "api.spotify.com" not in h and "access_token" not in h
 
+def test_refresh_coalescer():
+    c=RefreshCoalescer()
+    assert c.on_push(0,"track")=="refresh"
+    assert c.on_push(100,"track")=="fold" and c.on_push(200,"seek")=="fold"
+    assert c.read_done(500)=="wait" and c.read_done(1100)=="refresh"
+    assert c.on_push(5000,"position")=="ignore" and c.on_push(5000,"volume")=="ignore"
+    assert c.on_push(5000,"track",self_device=True)=="ignore"
+def test_lyric_fallback_and_demo():
+    assert lyric_source(True,True,True)=="spotify"
+    assert lyric_source(False,True,True)=="lrclib"
+    assert lyric_source(False,False,True)=="cache" and lyric_source(False,False,False)=="none"
+    assert demo_track().title.startswith("DEMO")
+def test_rank_devices():
+    d=rank_devices([{"name":"TV","uses":9},{"name":"Blade","active":True},
+                    {"name":"Phone","uses":3}])
+    assert [x["name"] for x in d]==["Blade","TV","Phone"]
+def test_mini_skin():
+    assert render_html(WidgetSpec(skin="mini",width=640,height=200))
+
 if __name__=="__main__":
     fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()

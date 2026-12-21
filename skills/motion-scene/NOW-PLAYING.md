@@ -59,3 +59,17 @@ lifecycle (disconnect on background, reconnect on active), playback
 restrictions (can_skip_next/can_seek), user-capabilities Premium gate
 (unknown = False). Controls remain state only — overlay never commands
 playback; scopes stay read-only (app-remote-control NOT requested).
+
+## Amendment 2026-12-20 — crmne/spotifast
+MIT Rust native client, invariants only (no code/install/librespot/
+Soloist). Adopted: Connect-push refresh coalescing (>=1s apart, fold
+into one follow-up while read pending, position/volume pushes never
+refresh, self-device pushes ignored, polling fallback), lyrics
+fallback Spotify -> LRCLIB -> cached (stale beats blank), device
+ranking (active, frequent, recent), no-account DEMO track labeled,
+compact `mini` skin. Wiring rules: separate library vs playback
+approvals, loopback redirect `http://127.0.0.1:<port>/login`, client
+ID only (PKCE), tokens in protected storage/Keymaker, Premium gate
+for playback (browse/read may work free — never promise). Rejected:
+local playback engine, EQ/visualizers/MilkDrop, Winamp skins, library
+editing — overlay stays read-only state. 27/27 tests.
