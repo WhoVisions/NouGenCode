@@ -479,7 +479,7 @@ class TestDraw(unittest.TestCase):
         with self.assertRaises(ValueError):
             Stroke([])
 
-from native.captions import (CaptionEngine, Cue, split_slates,
+from native.captions import (CaptionEngine, split_slates,
     karaoke_cue, slate_state)
 
 class TestCaptions(unittest.TestCase):
@@ -1116,7 +1116,7 @@ class TestEditing(unittest.TestCase):
 
 from native.timeline import (Clip as TimelineClip, Timeline, KeyframeTrack,
     Transform, SpeedRamp, reframe, mirror_point, blend_pixel, blend_image,
-    BLEND_MODES, mask_alpha, hsl_adjust_pixel, export_preset,
+    mask_alpha, hsl_adjust_pixel, export_preset,
     EXPORT_PRESETS)
 from native.encode import validate as encode_validate
 
@@ -1415,7 +1415,7 @@ class TestGenerate(unittest.TestCase):
         self.assertGreaterEqual(len(bad.validate()["violations"]), 3)
 
 from native.ad import (AdPlan, AD_STEPS, ReferenceSheet,
-    check_identity_anchor, SceneSpec, scene_prompt, build_scene_prompts,
+    check_identity_anchor, SceneSpec, build_scene_prompts,
     NO_TEXT_RULE, CaptionStyle, EditSpec, caption_fix, Draft,
     DRAFT_TRACKS, fix_route, save_style_skill, load_style_skill)
 
