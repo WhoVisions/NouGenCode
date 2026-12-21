@@ -51,3 +51,8 @@ def run():
     except ValueError: ck(True)
     print(f"{n}/{n} passed"); return n
 if __name__=="__main__": run()
+
+
+def test_zoom_to_mouse():
+    """pytest entry: the script-style checks above, collected like every other suite."""
+    assert run() > 0

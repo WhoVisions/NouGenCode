@@ -5,7 +5,7 @@ copied, or depended on. Pure deterministic state + geometry; host (OBS
 script / NouGenStream) supplies cursor + source size and applies transform.
 """
 from __future__ import annotations
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 import math
 
 DEFAULT_LEVELS = (1.5, 2.0, 3.0)
