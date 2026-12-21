@@ -3,7 +3,7 @@ so you don't forget... now you're starting to get clean").
 Overlay is clean; background MUST be real moving video. A pulsating still
 (Ken Burns / camera push on a plate) fails the motion gate (Dave 21:10 EST).
 Dependency-free spec + validator + deterministic frame plan."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 CANVAS=(1080,1920); FPS=30
 SAFE={"left":56,"right":56,"top":64,"bottom":100}  # px, 9:16
