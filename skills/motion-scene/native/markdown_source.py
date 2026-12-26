@@ -31,7 +31,8 @@ _BAD_CSS = re.compile(r"url\s*\(|image-set|expression|javascript|@import|positio
 _MAX_QUOTE_DEPTH = 20
 
 def _is_share(url: str) -> bool:
-    """Does this address name another machine once the page is loaded from a file?
+    """Is this an address no image may use: one that names another machine once
+    the page is loaded from a file, or a relative file: address?
     //host/x, \\\\host\\x, file://host/x, file:////host/x and file://localhost//host/x
     all open a Windows network share. file:///C:/x, file:/x, file://localhost/x and
     file://C:/x stay on this machine."""
@@ -42,6 +43,10 @@ def _share_form(u: str) -> bool:
     if u.startswith("//"): return True
     if not u.startswith("file:"): return False
     rest = u[5:]; n = len(rest) - len(rest.lstrip("/"))
+    # file:../x.png and file:x.png are relative: a file page resolves them from
+    # its own folder, steps and all, so no folder rule can hold them. Refused
+    # like a share. file:/x and file:C:/x name a full path and stay.
+    if n == 0 and not re.match(r"[a-z][:|]", rest): return True
     if n >= 4: return True
     if n != 2: return False                                  # file:x, file:/x, file:///x are local
     host, _, path = rest[2:].partition("/")

@@ -77,6 +77,16 @@ class T(unittest.TestCase):
   h,notes=sanitize_html('<img src="../x.png">', "/vault")
   self.assertIn("removed image address outside the note folder", notes)
   self.assertEqual(sanitize_html('<img src="../x.png">'), ('<img src="../x.png">', []))   # no folder given: as before
+ def test_img_relative_file_address_refused(self):
+  # file:../x.png is relative: the page resolves it from its own folder, steps and all.
+  for base in (None, "/vault", "C:\\vault"):
+   for src in ("file:../x.png", "file:x.png", "FILE:..\\x.png", "file:%2e%2e/x.png", "file:sub/../../x.png"):
+    h=render_markdown(f"![alt text]({src})", base)
+    self.assertNotIn("<img", h, (base, src)); self.assertIn("alt text", h, (base, src))
+    h=render_markdown(f'<img alt="a" src="{src}">', base)
+    self.assertIn('src="#"', h, (base, src)); self.assertNotIn("x.png", h, (base, src))
+  for src in ("file:/C:/vault/i.png", "file:C:/vault/i.png", "file:/vault/i.png"):
+   self.assertIn(f'src="{src}"', render_markdown(f'<img src="{src}">', "/vault"), src)
  def test_img_web_and_absolute_unchanged(self):
   self.assertIn('src="https://e.com/i.png"', render_markdown("![a](https://e.com/i.png)", "/vault"))
   self.assertIn('src="/abs/i.png"', render_markdown("![a](/abs/i.png)", "/vault"))
