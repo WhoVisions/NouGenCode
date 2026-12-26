@@ -155,6 +155,7 @@ const POSES = [
   { rot: { x: 30, y: 40, z: 50 } },
   { mode: 'orthographic', rot: { x: 35, y: 45, z: -20 }, shear: { x: 20, y: 30 }, scale: { x: 1.2, y: 0.7 } },
   { fov: 70, rot: { x: -30, y: 10, z: 120 }, shear: { x: -15, y: 25 }, pos: { z: -60 } },
+  { rot: { x: 15, y: -20, z: 15 }, pos: { x: 100, y: -70, z: 120 } }, // CSS moves first, then divides by depth
 ];
 test('the CSS string is the same transform as matrix4()', () => {
   for (const p of [...POSES, ...Object.keys(F.PRESETS)]) {
@@ -167,7 +168,8 @@ test('the browser and Python cores put the corners in the same place', async (t)
   const [w, h] = [1280, 720];
   const tan = (d) => Math.tan((d || 0) * Math.PI / 180);
   const args = POSES.map((p) => ({ mode: p.mode || 'perspective', fov_deg: p.fov || 60,
-    rotation_x: p.rot.x, rotation_y: p.rot.y, rotation_z: p.rot.z, position_z: p.pos?.z || 0,
+    rotation_x: p.rot.x, rotation_y: p.rot.y, rotation_z: p.rot.z,
+    position_x: p.pos?.x || 0, position_y: p.pos?.y || 0, position_z: p.pos?.z || 0,
     scale_x: (p.scale?.x ?? 1) * 100, scale_y: (p.scale?.y ?? 1) * 100, shear_x: tan(p.shear?.x), shear_y: tan(p.shear?.y) }));
   const code = 'import sys,json;sys.path.insert(0,sys.argv[1]);from effect3d import *;'
     + 'print(json.dumps([corners(Effect3D(**a),1280,720) for a in json.loads(sys.argv[2])]))';

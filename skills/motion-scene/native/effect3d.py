@@ -30,7 +30,7 @@ class Effect3D:
     rotation_x: float = 0.0        # degrees, donor range -180..180
     rotation_y: float = 0.0
     rotation_z: float = 0.0
-    position_x: float = 0.0        # px offset from source center
+    position_x: float = 0.0        # px offset from source center; grows on screen as z comes nearer
     position_y: float = 0.0
     position_z: float = 0.0        # px toward viewer (perspective depth)
     scale_x: float = 100.0         # percent, donor convention
@@ -90,7 +90,8 @@ def corners(fx: Effect3D, width: float, height: float):
             s = focal / denom
         else:
             s = 1.0
-        out.append((hw + fx.position_x + x*s, hh + fx.position_y + y*s))
+        # Moved before the divide, as CSS translate3d does: nearer means a bigger shift.
+        out.append((hw + (x + fx.position_x)*s, hh + (y + fx.position_y)*s))
     return tuple(out)
 
 def homography(fx: Effect3D, width: float, height: float):
@@ -106,7 +107,7 @@ def homography(fx: Effect3D, width: float, height: float):
         x, y = x + fx.shear_x*y, y + fx.shear_y*x
         x, y, z = _rot(x, y, 0.0, fx)
         w = (focal - z - fx.position_z)/focal if fx.mode == "perspective" else 1.0
-        return ((hw + fx.position_x)*w + x, (hh + fx.position_y)*w + y, w)
+        return (hw*w + x + fx.position_x, hh*w + y + fx.position_y, w)
     o, ex, ey = project(0, 0), project(1, 0), project(0, 1)
     return tuple(((ex[i]-o[i])/o[2], (ey[i]-o[i])/o[2], o[i]/o[2]) for i in range(3))
 
@@ -139,6 +140,7 @@ def tween(a: Effect3D, b: Effect3D, t: float, easing="smoothstep"):
     """Interpolate params; angles take shortest path across +-180 seam."""
     if easing not in EASINGS: raise ValueError(f"easing {tuple(EASINGS)}")
     if a.mode != b.mode: raise ValueError("cannot tween across modes")
+    if t != t: raise ValueError("t must be a number, not NaN")
     e = EASINGS[easing](_clamp(t, 0.0, 1.0))
     def ang(u, v): return wrap_deg(u + wrap_deg(v-u)*e)
     def lin(u, v): return u + (v-u)*e

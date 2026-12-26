@@ -1,4 +1,5 @@
-import os, sys
+import math, os, sys
+import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from effect3d import *
 
@@ -126,3 +127,12 @@ if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()
     print(f"{len(fns)}/{len(fns)} passed")
+
+def test_tween_refuses_a_time_that_is_not_a_number():
+    with pytest.raises(ValueError):
+        tween(Effect3D(), Effect3D(rotation_y=90), math.nan)
+
+def test_a_sideways_move_grows_as_the_source_comes_nearer():
+    near = corners(Effect3D(position_x=100, position_z=200), 1280, 720)
+    focal = 360 / math.tan(math.radians(30))
+    assert sum(x for x, _ in near)/4 == pytest.approx(640 + 100*focal/(focal - 200))
