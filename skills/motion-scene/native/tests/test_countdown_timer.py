@@ -123,5 +123,70 @@ class TestCountdown(unittest.TestCase):
     def test_summary_tooltip(self):
         self.assertIn("period down", timer(source="T").summary())
 
+
+class TestRunningChanges(unittest.TestCase):
+    """Changing a timer while it runs: elapsed time must be counted once."""
+
+    def test_add_time_while_running(self):
+        t = timer(duration_ms=300_000); t.play(0); t.tick(60_000)
+        t.add_time(60_000)
+        self.assertEqual(t.remaining_ms, 300_000)
+        self.assertEqual(t.tick(61_000)["time_left_ms"], 299_000)
+
+    def test_add_time_near_the_end_does_not_finish_the_timer(self):
+        t = timer(duration_ms=60_000, end_scene="Main"); t.play(0); t.tick(50_000)
+        t.add_time(30_000)
+        f = t.tick(51_000)
+        self.assertEqual((f["state"], f["time_left_ms"]), ("running", 39_000))
+        self.assertNotIn("switch_scene", [e["type"] for e in f["events"]])
+
+    def test_add_and_set_time_between_ticks_use_the_given_clock(self):
+        t = timer(duration_ms=60_000); t.play(0); t.tick(10_000)
+        t.add_time(5_000, now_ms=12_000)
+        self.assertEqual(t.remaining_ms, 53_000)
+        t.set_time(20_000, now_ms=15_000)
+        self.assertEqual(t.tick(16_000)["time_left_ms"], 19_000)
+
+    def test_many_ticks_do_not_drift(self):
+        t = timer(duration_ms=60_000); t.play(0)
+        for now in range(0, 45_001, 7): t.tick(now)
+        self.assertEqual(t.tick(45_000)["time_left_ms"], 15_000)
+
+    def test_play_on_a_running_timer_keeps_elapsed_time(self):
+        t = timer(duration_ms=60_000); t.play(0); t.play(10_000)
+        self.assertEqual(t.tick(11_000)["time_left_ms"], 49_000)
+
+    def test_add_time_moves_a_datetime_target(self):
+        t = timer(mode="datetime", target_epoch_ms=100_000); t.play(0, epoch_ms=40_000)
+        t.add_time(30_000)
+        self.assertEqual(t.tick(1, 41_000)["time_left_ms"], 89_000)
+        with self.assertRaises(ValueError): t.set_time(5_000)
+
+    def test_a_gap_in_units_keeps_the_time(self):
+        self.assertEqual(format_time(3_725_000, ("hours", "seconds"))[0], "01:125")
+        self.assertEqual(format_time(3_725_000, ("hours", "minutes"))[0], "01:02")
+
+    def test_pause_says_nothing_when_nothing_ran(self):
+        t = timer(duration_ms=1_000)
+        self.assertEqual((t.pause(5), t.state), ([], "idle"))
+        t.play(0); t.tick(2_000)
+        self.assertEqual((TimerBank([t]).stop_all(3_000), t.state), ([], "completed"))
+
+    def test_play_all_starts_all_or_none(self):
+        a, b = timer(timer_id="a"), timer(timer_id="b", mode="datetime", target_epoch_ms=9)
+        with self.assertRaises(ValueError): TimerBank([a, b]).play_all(0)
+        self.assertEqual(a.state, "idle")
+
+    def test_a_missing_clock_is_an_error_and_not_zero(self):
+        with self.assertRaises(ValueError): TimerBank().hotkey("start_countdown_timer")
+
+    def test_blank_rename_and_bad_saved_state_are_refused(self):
+        bank = TimerBank()
+        with self.assertRaises(ValueError): bank.rename("timer-1", " ")
+        saved = bank.get().to_dict()
+        for bad in ({"state": "flying"}, {"remaining_ms": -1}):
+            with self.assertRaises(ValueError): CountdownTimer.from_dict({**saved, **bad})
+
+
 if __name__ == "__main__":
     unittest.main()

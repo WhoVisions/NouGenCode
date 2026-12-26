@@ -32,3 +32,6 @@ Invariants in `native/countdown_timer.py` (28 tests):
   presets: starting_soon / break / subathon / count_up.
 - Deterministic: module never reads a clock or executes OBS actions;
   host supplies time and applies text/scene intents.
+
+Calls that depend on the time need `now_ms`. For a timer that ends at a set date and
+time, `add_time` moves that end and `set_time` is refused.

@@ -43,7 +43,8 @@ def parse_duration(value):
 
 
 def split_parts(total_seconds, units=UNITS):
-    """Displayed parts; unselected higher units fold into first selected unit."""
+    """Displayed parts; time in an unselected unit folds into the next selected
+    smaller one, and anything below the smallest selected unit is not shown."""
     units = tuple(u for u in UNITS if u in units)
     if not units:
         raise ValueError("at least one display unit required")
@@ -52,11 +53,8 @@ def split_parts(total_seconds, units=UNITS):
     for unit in UNITS:
         if unit in units:
             parts[unit], remaining = divmod(remaining, UNIT_SECONDS[unit])
-        elif UNITS.index(unit) > UNITS.index(units[0]):
-            parts[unit] = 0  # lower unselected unit truncates display
-            remaining = 0
         else:
-            parts[unit] = 0  # higher unselected unit folds forward
+            parts[unit] = 0  # not shown; its time stays in ``remaining``
     return parts
 
 
@@ -156,6 +154,10 @@ class CountdownTimer:
 
     # -- transport ---------------------------------------------------------
     def play(self, now_ms, epoch_ms=None):
+        if now_ms is None:
+            raise ValueError("play needs now_ms")
+        if self.config.mode == "period" and not self.config.steady_second:
+            self._sync(now_ms)  # already running: keep the time that has passed
         if self.config.mode == "datetime":
             if epoch_ms is None:
                 raise ValueError("datetime play needs epoch_ms")
@@ -173,8 +175,9 @@ class CountdownTimer:
     def pause(self, now_ms=None):
         if self.state == "running" and now_ms is not None and not self.config.steady_second:
             self._sync(now_ms)
-        if self.state == "running":
-            self.state = "paused"
+        if self.state != "running":
+            return []  # nothing was running, so nothing changed
+        self.state = "paused"
         return [self._event("paused")]
 
     stop = pause
@@ -184,6 +187,10 @@ class CountdownTimer:
             return
         elapsed = max(0, int(now_ms) - self._anchor_ms)
         self.remaining_ms = max(0, self._anchor_remaining - elapsed)
+        # Move both halves of the anchor together, so a later add_time/set_time
+        # never has this stretch of time taken off it twice.
+        self._anchor_ms += elapsed
+        self._anchor_remaining = self.remaining_ms
 
     def tick(self, now_ms, epoch_ms=None):
         """Advance and return a display frame. Timestamp mode is exact under
@@ -214,8 +221,13 @@ class CountdownTimer:
         return self.frame(events)
 
     # -- mutation ----------------------------------------------------------
-    def add_time(self, value):
+    def add_time(self, value, now_ms=None):
+        """Add time. Pass ``now_ms`` on a running timer; without it the last tick counts as now."""
         ms = parse_duration(value)
+        if now_ms is not None and self.config.mode == "period" and not self.config.steady_second:
+            self._sync(now_ms)
+        if self.config.mode == "datetime":
+            self.config.target_epoch_ms += ms  # the target drives the next tick
         self.remaining_ms += ms
         self.config.duration_ms += ms
         self._anchor_remaining = self.remaining_ms
@@ -223,7 +235,11 @@ class CountdownTimer:
             self.state, self._end_fired = "paused", False
         return self
 
-    def set_time(self, value):
+    def set_time(self, value, now_ms=None):
+        if self.config.mode == "datetime":
+            raise ValueError("a datetime timer counts to its target; use set_datetime")
+        if now_ms is not None and not self.config.steady_second:
+            self._sync(now_ms)
         self.remaining_ms = self.config.duration_ms = parse_duration(value)
         self._anchor_remaining = self.remaining_ms
         self._end_fired = False
@@ -303,9 +319,14 @@ class CountdownTimer:
     def from_dict(cls, data):
         cfg = dict(data["config"]); cfg["units"] = tuple(cfg["units"])
         timer = cls(TimerConfig(**cfg))
-        timer.state, timer.remaining_ms = data.get("state", "idle"), data["remaining_ms"]
-        if timer.state == "running":
-            timer.state = "paused"  # never resurrect running across a restart
+        state, remaining = data.get("state", "idle"), int(data["remaining_ms"])
+        if state not in ("idle", "running", "paused", "completed"):
+            raise ValueError(f"unknown timer state {state!r}")
+        if remaining < 0:
+            raise ValueError("remaining_ms must be >= 0")
+        # never resurrect running across a restart
+        timer.state = "paused" if state == "running" else state
+        timer.remaining_ms = timer._anchor_remaining = remaining
         return timer
 
 
@@ -336,6 +357,8 @@ class TimerBank:
         self.timers.remove(self.get(timer_id))
 
     def rename(self, timer_id, new_id):
+        if not str(new_id or "").strip():
+            raise ValueError("timer_id required")
         if any(t.config.timer_id == new_id for t in self.timers):
             raise ValueError(f"duplicate timer_id {new_id!r}")
         self.get(timer_id).config.timer_id = new_id
@@ -347,6 +370,11 @@ class TimerBank:
         return [t.config.timer_id for t in self.timers]
 
     def play_all(self, now_ms, epoch_ms=None):
+        # Check first: failing half way would leave some timers started.
+        if now_ms is None:
+            raise ValueError("play needs now_ms")
+        if epoch_ms is None and any(t.config.mode == "datetime" for t in self.timers):
+            raise ValueError("datetime play needs epoch_ms")
         return [e for t in self.timers for e in t.play(now_ms, epoch_ms)]
 
     def stop_all(self, now_ms=None):
@@ -364,7 +392,7 @@ class TimerBank:
     def tick_all(self, now_ms, epoch_ms=None):
         return [t.tick(now_ms, epoch_ms) for t in self.timers]
 
-    def vendor_request(self, request_type, now_ms=0, epoch_ms=None, timer_id=None, **data):
+    def vendor_request(self, request_type, now_ms=None, epoch_ms=None, timer_id=None, **data):
         """OBS-websocket-style vendor dispatch; returns intents/frames only."""
         if request_type == "play_all":
             return self.play_all(now_ms, epoch_ms)
@@ -378,12 +406,12 @@ class TimerBank:
         if request_type == "period_set":
             timer.reset(); return [timer.frame()]
         if request_type == "add_time":
-            timer.add_time(data["time_to_add"]); return [timer.frame()]
+            timer.add_time(data["time_to_add"], now_ms); return [timer.frame()]
         if request_type == "set_time":
-            timer.set_time(data["time_to_set"]); return [timer.frame()]
+            timer.set_time(data["time_to_set"], now_ms); return [timer.frame()]
         raise ValueError(f"unknown request_type {request_type!r}")
 
-    def hotkey(self, name, now_ms=0, epoch_ms=None, timer_id=None):
+    def hotkey(self, name, now_ms=None, epoch_ms=None, timer_id=None):
         if name not in HOTKEYS:
             raise ValueError(f"unknown hotkey {name!r}")
         action = HOTKEYS[name]
