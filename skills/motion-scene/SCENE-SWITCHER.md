@@ -31,3 +31,8 @@ a threshold for N seconds cuts to a fallback scene, audio back
 cuts home via else-actions.
 
 Tests: native/tests/test_scene_switcher.py — 21/21.
+
+When a condition flips, delayed steps still waiting from the other list are
+cancelled, including steps started through another macro. A macro with no else
+list finishes its delayed steps. Disabling a macro stops it at once and drops
+its delayed steps; it does not run the else list.

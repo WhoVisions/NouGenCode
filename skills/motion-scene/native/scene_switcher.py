@@ -285,7 +285,7 @@ class Engine:
         self._true_since: dict[str, float] = {}
         self._last_fired: dict[str, float] = {}
         self._done_once: set[str] = set()
-        self._scheduled: list[tuple[float, int, Action, str]] = []
+        self._scheduled: list[tuple[float, int, Action, str, str]] = []
         self._seq = 0
         self._left = MAX_ACTIONS_PER_TICK
         self.fired_log: list[dict] = []
@@ -304,7 +304,8 @@ class Engine:
                     self._was_true[name] = False
                     self._true_since.pop(name, None)
                     # Its delayed steps go too, or a disabled macro still acts.
-                    self._scheduled = [s for s in self._scheduled if s[3] != name]
+                    self._scheduled = [s for s in self._scheduled
+                                       if name not in (s[3], s[4])]
                 return
         raise KeyError(name)
 
@@ -337,6 +338,8 @@ class Engine:
             cooled = (now - self._last_fired.get(macro.name, -1e18)
                       >= macro.cooldown_s)
             if held and cooled and (macro.trigger == "level" or not acted):
+                if macro.else_actions and not acted:
+                    self._drop_waiting(macro.name)
                 intents += self._run_actions(macro.name, macro.actions,
                                              now, depth=0)
                 self._last_fired[macro.name] = now
@@ -347,6 +350,8 @@ class Engine:
                 # The way back is never held by the cooldown, or the show stays
                 # on the fallback. The cooldown only spaces out the way there,
                 # and a rising edge inside it waits instead of being lost.
+                if macro.else_actions:
+                    self._drop_waiting(macro.name)
                 intents += self._run_actions(macro.name, macro.else_actions,
                                              now, depth=0)
                 acted = False
@@ -356,10 +361,18 @@ class Engine:
         return intents
 
     # -- action execution (intents + pure state) -----------------------
+    def _drop_waiting(self, name: str) -> None:
+        """Forget delayed steps this macro started, also through other macros:
+        the condition has flipped, so the other list decides where it ends.
+        Without an else list there is no other list, and the steps finish."""
+        self._scheduled = [s for s in self._scheduled if s[4] != name]
+
     def _run_actions(self, owner: str, actions: list, now: float,
-                     depth: int) -> list[dict]:
+                     depth: int, root: str = "") -> list[dict]:
         """Run a list in order. Sequences and random picks are opened in place,
-        so a wait anywhere in them delays everything after it."""
+        so a wait anywhere in them delays everything after it. ``root`` is the
+        macro whose condition started this, when another macro called ``owner``."""
+        root = root or owner
         intents: list[dict] = []
         pending = list(actions)
         delay = 0.0
@@ -373,13 +386,13 @@ class Engine:
                 delay += action.seconds
             elif delay > 0:
                 self._seq += 1
-                self._scheduled.append((now + delay, self._seq, action, owner))
+                self._scheduled.append((now + delay, self._seq, action, owner, root))
             else:
-                intents += self._run_one(owner, action, now, depth)
+                intents += self._run_one(owner, action, now, depth, root)
         return intents
 
     def _run_one(self, owner: str, action: Action, now: float,
-                 depth: int) -> list[dict]:
+                 depth: int, root: str) -> list[dict]:
         self._left -= 1
         if self._left < 0:
             return [] if self._left < -1 else [self._note(owner, action, "action-cap")]
@@ -399,7 +412,7 @@ class Engine:
             if target is None or not target.enabled:
                 return [self._note(owner, action, "missing-or-disabled")]
             return self._run_actions(target.name, target.actions, now,
-                                     depth + 1)
+                                     depth + 1, root)
         return [action.intent(owner, now)]
 
     def _note(self, owner: str, action: Action, why: str) -> dict:
@@ -421,8 +434,8 @@ class Engine:
         due = [s for s in self._scheduled if s[0] <= now]
         self._scheduled = [s for s in self._scheduled if s[0] > now]
         intents = []
-        for _, _, action, owner in sorted(due, key=lambda s: s[:2]):
-            intents += self._run_one(owner, action, now, depth=0)
+        for _, _, action, owner, root in sorted(due, key=lambda s: s[:2]):
+            intents += self._run_one(owner, action, now, 0, root)
         return intents
 
     def _drain_queues(self, now: float) -> list[dict]:

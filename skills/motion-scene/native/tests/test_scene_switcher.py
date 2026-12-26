@@ -326,3 +326,30 @@ def test_fan_out_and_log_are_bounded():
     m = _go(ss.Action("source", "x")); m.trigger = "level"; e = ss.Engine([m])
     for now in range(ss.FIRED_LOG_LIMIT + 50): e.tick({"scene": "a"}, now)
     assert len(e.fired_log) == ss.FIRED_LOG_LIMIT and e.fired_log[-1]["at"] == now
+
+
+def test_a_flip_cancels_the_delayed_steps_of_the_other_list():
+    A = ss.Action
+    wait = A("wait", seconds=5)
+    for via_macro in (False, True):
+        go = _go(A("macro", "helper")) if via_macro else _go(A("source", "A"), wait, A("source", "B"))
+        go.else_actions = [A("source", "back"), wait, A("source", "HOME")]
+        helper = ss.Macro("helper", [ss.Condition("scene", "scene", "eq", "never")],
+                          [A("source", "A"), wait, A("source", "B")])
+        e = ss.Engine([go, helper])
+        assert "A" in _targets(e, {"scene": "a"}, 0)
+        assert _targets(e, {"scene": ""}, 1) == ["back"]
+        assert _targets(e, {"scene": ""}, 5) == []           # B is not coming any more
+        assert _targets(e, {"scene": ""}, 6) == ["HOME"]
+        e.tick({"scene": "a"}, 7)
+        e.tick({"scene": ""}, 8)
+        assert "A" in _targets(e, {"scene": "a"}, 9)
+        assert _targets(e, {"scene": "a"}, 13) == []          # nor is HOME, once it is true again
+        assert _targets(e, {"scene": "a"}, 14) == ["B"]
+
+
+def test_a_level_macro_still_reaches_the_steps_after_its_wait():
+    m = _go(ss.Action("wait", seconds=2), ss.Action("source", "late"))
+    m.trigger = "level"
+    e = ss.Engine([m])
+    assert [_targets(e, {"scene": "a"}, now) for now in range(4)] == [[], [], ["late"], ["late"]]
