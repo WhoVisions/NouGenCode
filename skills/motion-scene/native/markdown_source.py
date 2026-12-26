@@ -8,7 +8,7 @@ e.g. an Obsidian vault task list). GFM tables/strikethrough/tasklists.
 """
 from __future__ import annotations
 import hashlib, html, math, os, posixpath, re
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -120,8 +120,12 @@ def _img(m, base_dir):
         # path (C:/other/x.png) and their percent-coded forms (%2e%2e/, which a
         # browser reads as ../) are refused: no image, the alt text stays.
         base=posixpath.normpath(_unslash(base_dir))
-        joined=_inside(base, src)
-        if joined is None or _inside(base, unquote(src)) is None: return alt
+        rel=html.unescape(src)                              # the text was escaped before this point
+        joined=_inside(base, rel)
+        if joined is None or _inside(base, unquote(rel)) is None: return alt
+        # # ? space and the like in a folder or file name are percent-coded, or
+        # the browser cuts the address there. % is left alone: my%20pic.png works.
+        joined=quote(joined, safe="/:%")
         # A file URL uses forward slashes and starts at a root slash, also for
         # a Windows drive path: file:///C:/vault/i.png, never file://C:\\vault\\i.png.
         src="file://"+(joined if joined.startswith("/") else "/"+joined)

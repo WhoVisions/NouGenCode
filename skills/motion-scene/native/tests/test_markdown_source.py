@@ -32,6 +32,10 @@ class T(unittest.TestCase):
   self.assertIn('src="file:///vault/a/i.png"', render_markdown("![a](a/b/../i.png)", "/vault"))
   self.assertIn('src="file:///C:/vault/sub/i.png"', render_markdown("![a](sub/i.png)", "C:\\vault"))
   self.assertIn('src="file:///vault/..x.png"', render_markdown("![a](..x.png)", "/vault"))
+ def test_local_img_url_is_percent_coded(self):
+  self.assertIn('src="file:///C:/my%20vault/%231/i.png"', render_markdown("![a](i.png)", "C:\\my vault\\#1"))
+  self.assertIn('src="file:///vault/a%26b.png"', render_markdown("![a](a&b.png)", "/vault"))
+  self.assertIn('src="file:///vault/my%20pic.png"', render_markdown("![a](my%20pic.png)", "/vault"))
  def test_img_network_share_refused(self):
   for base in (None, "/vault", "C:\\vault"):
    for src in ("//host/i.png", "\\\\host\\i.png"):
