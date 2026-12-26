@@ -145,6 +145,11 @@ class MotionSpec:
             raise ValueError(f"unknown kind {self.kind!r}")
         if (self.control1 is None) != (self.control2 is None):
             raise ValueError("Bezier needs both control points or neither")
+        ease(self.easing_x, 0.5, self.accel_x)  # raises on a bad name or acceleration
+        ease(self.easing_y, 0.5, self.accel_y)
+        for point in (self.control1, self.control2):
+            if point is not None and (len(point) != 2 or not all(map(math.isfinite, point))):
+                raise ValueError("control points must be two finite numbers")
 
     def sample(self, t: float) -> Transform:
         t = _clamp01(t)
@@ -248,6 +253,9 @@ def diagnose_filter(scene_sources: Sequence[str], source: str,
     return problems
 
 
+_ENDS = {"forward": "at_dest", "backward": "at_start"}
+
+
 @dataclass
 class MotionFilter:
     """Motion filter: one source, scene-held, Forward/Backward + hotkey.
@@ -271,6 +279,10 @@ class MotionFilter:
     state: str = field(default="at_start", init=False)  # at_start|forward|at_dest|backward
     _leg_start_ms: float = field(default=0.0, init=False, repr=False)
     _now_ms: float = field(default=0.0, init=False, repr=False)
+    # A leg that turned round part way: where it started, and the share of the
+    # full path it had covered (0 = start, 1 = dest).
+    _leg_from: Optional[Transform] = field(default=None, init=False, repr=False)
+    _leg_share: float = field(default=0.0, init=False, repr=False)
 
     def __post_init__(self):
         if self.mode not in ("one_way", "round_trip"):
@@ -290,22 +302,46 @@ class MotionFilter:
                           accel_y=self.accel_y, control1=c1, control2=c2)
 
     # -- triggers ------------------------------------------------------
-    def forward(self, now_ms: float = 0.0) -> str:
-        if self.state in ("at_start", "backward"):
-            self.state, self._leg_start_ms, self._now_ms = "forward", now_ms, now_ms
+    # ``now_ms`` is required: a trigger without the host's clock would finish
+    # its leg on the first frame.
+    def _turn(self, state: str, now_ms: float) -> str:
+        """Start a leg from what is on screen now, so turning round never jumps.
+        Part of a path goes straight back and takes the matching part of the time."""
+        here = self.sample(now_ms)
+        moving = self.state in ("forward", "backward")
+        if self.state == state or (not moving and self.state == _ENDS[state]):
+            return self.state
+        share = self._share(now_ms) if moving else None
+        self._leg_from = here if moving else None
+        self._leg_share = share if moving else (0.0 if state == "forward" else 1.0)
+        self.state, self._leg_start_ms, self._now_ms = state, now_ms, now_ms
         return self.state
 
-    def backward(self, now_ms: float = 0.0) -> str:
-        if self.state in ("at_dest", "forward"):
-            self.state, self._leg_start_ms, self._now_ms = "backward", now_ms, now_ms
-        return self.state
+    def _leg_ms(self) -> float:
+        left = 1.0 - self._leg_share if self.state == "forward" else self._leg_share
+        return self.duration_ms * left
 
-    def hotkey(self, now_ms: float = 0.0) -> str:
+    def _progress(self, now_ms: float) -> float:
+        length = self._leg_ms()
+        return 1.0 if length <= 0 else _clamp01((now_ms - self._leg_start_ms) / length)
+
+    def _share(self, now_ms: float) -> float:
+        end = 1.0 if self.state == "forward" else 0.0
+        return self._leg_share + (end - self._leg_share) * self._progress(now_ms)
+
+    def forward(self, now_ms: float) -> str:
+        return self._turn("forward", now_ms)
+
+    def backward(self, now_ms: float) -> str:
+        return self._turn("backward", now_ms)
+
+    def hotkey(self, now_ms: float) -> str:
         """Toggle: at_start/backward -> forward, else backward."""
+        self.sample(now_ms)  # a leg that has just ended counts as ended
         return self.forward(now_ms) if self.state in ("at_start", "backward") \
             else self.backward(now_ms)
 
-    def scene_switch(self, now_ms: float = 0.0) -> Optional[str]:
+    def scene_switch(self, now_ms: float) -> Optional[str]:
         """Scene-switch trigger (donor 1.1.2); no-op for other triggers."""
         if self.trigger != "scene_switch":
             return None
@@ -319,11 +355,15 @@ class MotionFilter:
         if self.state == "at_dest":
             return self.dest
         reverse = self.state == "backward"
-        t = _clamp01((now_ms - self._leg_start_ms) / self.duration_ms)
-        out = self._spec(reverse=reverse).sample(t)
+        t = self._progress(now_ms)
+        spec = self._spec(reverse=reverse)
+        if self._leg_from is not None:
+            spec = replace(spec, start=self._leg_from, control1=None, control2=None)
+        out = spec.sample(t)
         if t >= 1.0:
             if self.state == "forward" and self.mode == "round_trip":
                 self.state, self._leg_start_ms = "backward", now_ms
+                self._leg_from, self._leg_share = None, 1.0
             elif self.state == "forward":
                 self.state = "at_dest"
             else:

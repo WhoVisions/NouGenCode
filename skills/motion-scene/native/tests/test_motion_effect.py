@@ -111,4 +111,62 @@ class TestFilter(unittest.TestCase):
         for kw in PRESETS.values():
             MotionSpec("a",T(0,0,1,1),T(9,9,1,1),**kw)
 
+
+class TestTurningRound(unittest.TestCase):
+    def make(self, **kw):
+        kw = {"easing_x": "linear", "easing_y": "linear", **kw}
+        return MotionFilter("Cam", Transform(0, 0, 100, 100), Transform(400, 0, 100, 100),
+                            duration_ms=1000, **kw)
+
+    def test_hotkey_mid_leg_starts_from_where_it_is(self):
+        f = self.make(); f.forward(0); self.assertEqual(f.sample(300).x, 120)
+        self.assertEqual(f.hotkey(300), "backward")
+        self.assertEqual([f.sample(ms).x for ms in (300, 450, 600)], [120, 60, 0])
+        self.assertEqual(f.state, "at_start")
+
+    def test_forward_during_the_return_leg(self):
+        f = self.make(); f.forward(0); f.sample(1000); f.backward(1000)
+        self.assertEqual(f.sample(1200).x, 320); f.forward(1200)
+        self.assertEqual([f.sample(ms).x for ms in (1200, 1300, 1400)], [320, 360, 400])
+        self.assertEqual(f.state, "at_dest")
+
+    def test_hotkey_during_a_round_trips_return(self):
+        f = self.make(mode="round_trip"); f.forward(0); f.sample(1000)
+        before = f.sample(1500).x; self.assertEqual(f.hotkey(1500), "forward")
+        self.assertEqual((before, f.sample(1500).x), (200, 200))
+
+    def test_never_jumps_whenever_it_is_turned(self):
+        import random
+        rng = random.Random(7)
+        curve = {"control1": (0, 300), "control2": (400, 300)}
+        for case in range(120):
+            f = self.make(mode=rng.choice(["one_way", "round_trip"]), **rng.choice([{}, curve]))
+            f.easing_x = f.easing_y = rng.choice(["linear", "ease_in", "ease_out", "smoothstep"])
+            last = f.sample(0)
+            for ms in range(0, 6000, 5):
+                if rng.random() < 0.01:
+                    f.hotkey(ms)
+                now = f.sample(ms)
+                # Fastest legal speed is well under 20 px per 5 ms step.
+                self.assertLess(abs(now.x - last.x) + abs(now.y - last.y), 20, (case, ms))
+                last = now
+
+    def test_full_legs_are_unchanged(self):
+        f = self.make(control1=(0, 300), control2=(400, 300)); f.forward(0)
+        there = [f.sample(ms) for ms in range(0, 1001, 100)]; f.backward(1000)
+        back = [f.sample(ms) for ms in range(1000, 2001, 100)]
+        for a, b in zip(there, reversed(back)):
+            self.assertAlmostEqual(a.x, b.x, places=6); self.assertAlmostEqual(a.y, b.y, places=6)
+
+    def test_bad_easing_is_refused_when_built(self):
+        a, b = Transform(), Transform(1)
+        for kw in ({"easing_x": "bounce"}, {"easing_y": "bounce"}, {"accel_x": 0},
+                   {"control1": (0, float("nan")), "control2": (1, 1)}):
+            with self.assertRaises(ValueError): MotionSpec("Cam", a, b, **kw)
+            with self.assertRaises(ValueError): MotionFilter("Cam", a, b, **kw)
+
+    def test_a_trigger_needs_the_clock(self):
+        with self.assertRaises(TypeError): self.make().hotkey()
+
+
 if __name__=="__main__": unittest.main()

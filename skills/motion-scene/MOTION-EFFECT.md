@@ -26,3 +26,6 @@ Invariants in `native/motion_effect.py` (29 tests):
   engine emits transforms, OBS/NouGenStream applies. Opacity/rotation
   interpolation + presets (`linear/curve_arc/smooth/snap`) are native
   extensions.
+
+Every trigger needs the host's clock (`now_ms`). Turning round part way starts
+from the current position and goes straight back in the matching share of the time.
