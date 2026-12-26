@@ -1,5 +1,6 @@
 """YouTube first-month monetization donor reversed native.
 Donor numbers unverified claims, labeled; invariants are the build."""
+import copy as _copy, math as _math
 def rpm(revenue,views): return round(revenue/views*1000,2) if views else 0
 def revenue_split(long_ads,premium,shorts):
     total=round(long_ads+premium+shorts,2)
@@ -47,7 +48,9 @@ def outlier_score(views, subs, min_views=500_000, max_subs=10_000):
     """Idea did the job, not the subscriber base: huge views, small channel."""
     ratio = round(views / subs, 1) if subs else None
     return {"views": views, "subs": subs, "views_per_sub": ratio,
-            "outlier": bool(views >= min_views and subs < max_subs),
+            # hidden subscriber count: unknown, not a yes and not a crash
+            "outlier": (None if subs is None
+                        else bool(views >= min_views and subs < max_subs)),
             "rule": "mine <10k-sub channels with 500k+ views; big-channel "
                     "virals prove audience, not idea"}
 def retention_target(finish_pct):
@@ -81,7 +84,8 @@ def upload_checklist(keyword_filename, description_keywords, category,
 def watch_hours_math(avd_minutes, target_hours=4000):
     """Views needed at a given average view duration. Donor math, exact."""
     if avd_minutes <= 0: return None
-    views = round(target_hours * 60 / avd_minutes)
+    # round up: one view short is still under the target
+    views = _math.ceil(target_hours * 60 / avd_minutes)
     return {"avd_minutes": avd_minutes, "target_hours": target_hours,
             "views_needed": views,
             "note": "5min AVD -> 48k views; donor rounds to ~50k"}
@@ -96,7 +100,7 @@ DONOR_CLAIMS_AUTOMATION = {"monetization_days": 3, "earning_days": "~6-7",
 # Pattern across winners: money number + timeframe + constraint.
 # Generic how-to loses; specific receipts win.
 import re as _re
-_MONEY = _re.compile(r"\$\s?[\d,]+(?:\.\d+)?\s*(?:/\s*day|per\s+(?:day|client|month|week)|/mo|k\b)?", _re.I)
+_MONEY = _re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?\s*(?:/\s*day|per\s+(?:day|client|month|week)|/mo|k\b)?", _re.I)
 _TIME = _re.compile(r"\b(?:in\s+)?\d+\s*(?:hours?|days?|weeks?|months?|minutes?)\b|\b(?:overnight|in a week|in a month)\b", _re.I)
 _CONSTRAINT = _re.compile(r"\b(?:only|faceless|claude|with a 9-?5|no\s+\w+|without\s+\w+|zero[- ]cost|free)\b", _re.I)
 def title_pattern(title):
@@ -221,8 +225,9 @@ def platform_strategy_fit(strategy, platform):
     if p == "instagram" and s != "niche":
         return {"fit": False, "reason": "IG account embedding needs one "
                 "topic; " + s + " mix will not embed (donor claim)"}
-    return {"fit": True, "platform": PLATFORM_FIT[p],
-            "strategy": STRATEGIES[s]}
+    # copies: a caller editing the answer must not edit the tables
+    return {"fit": True, "platform": _copy.deepcopy(PLATFORM_FIT[p]),
+            "strategy": _copy.deepcopy(STRATEGIES[s])}
 def brand_brainstorm(known_for=None, content=None, who=None,
                      dream_brands=None):
     """Three questions; dream brands as fallback clarity source."""
