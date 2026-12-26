@@ -23,6 +23,8 @@ resolves at runtime, in this order:
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import hashlib
 import json
 import os
@@ -35,7 +37,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 MESH_VERSION = "1"
 MANIFEST_FILE = "nougen.tools.json"
@@ -92,8 +94,15 @@ def _read_json(path: Path) -> Any:
         return None
 
 
+#: Set while setup(force=True) works out a new identity, so the file it is
+#: about to replace cannot supply the answers.
+_IGNORE_FILE: contextvars.ContextVar[bool] = contextvars.ContextVar("nougen_mesh_ignore_file", default=False)
+
+
 def load() -> Dict[str, Any]:
     """The mesh file as a dict; {} when absent or unreadable."""
+    if _IGNORE_FILE.get():
+        return {}
     data = _read_json(config_path())
     return data if isinstance(data, dict) else {}
 
@@ -253,6 +262,23 @@ def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+@contextlib.contextmanager
+def _repos_dir(path: Optional[str]) -> Iterator[None]:
+    """Look for repos beside ``path`` for this block only; the caller's environment is put back."""
+    if not path:
+        yield
+        return
+    before = os.environ.get("NOUGEN_REPOS_DIR")
+    os.environ["NOUGEN_REPOS_DIR"] = path
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop("NOUGEN_REPOS_DIR", None)
+        else:
+            os.environ["NOUGEN_REPOS_DIR"] = before
+
+
 def repo_dir(name: str, near: Optional[str] = None) -> Optional[Path]:
     """Where repo ``name`` is checked out on this box, or None.
 
@@ -332,8 +358,9 @@ def call(qualified: str, args: Optional[Dict[str, Any]] = None, *, near: Optiona
     """Run tool ``repo.tool`` with ``args`` and return its JSON result.
 
     A repo installed on this box is called locally (python or cli transport).
-    Otherwise, or when ``at`` names another node, an http tool goes to that
-    repo's service endpoint.
+    An http tool goes to that repo's service endpoint, on node ``at`` when given.
+    Either way the repo has to be installed here: its manifest says what the
+    tool is and which path it answers on.
     """
     args = dict(args or {})
     reg = tools(near)
@@ -341,7 +368,8 @@ def call(qualified: str, args: Optional[Dict[str, Any]] = None, *, near: Optiona
     repo = qualified.split(".", 1)[0]
     if spec is None or at:
         if spec is None:
-            raise MeshError(f"{qualified}: not installed here; install {REPOS.get(repo, repo)} or call an http tool with at=<node>")
+            raise MeshError(f"{qualified}: not installed here; install {REPOS.get(repo, repo)}"
+                            + (f" (its manifest is needed to call it on {at} too)" if at else ""))
         if spec.get("transport") != "http":
             raise MeshError(f"{qualified}: only http tools can run on another node")
     transport = spec.get("transport")
@@ -434,8 +462,24 @@ def _call_cli(spec: Dict[str, Any], args: Dict[str, Any], timeout: float) -> Any
         return out.stdout.strip()
 
 
+def _origin(url: str) -> tuple:
+    u = urllib.parse.urlsplit(url)
+    return u.scheme.lower(), (u.hostname or "").lower(), u.port or {"http": 80, "https": 443}.get(u.scheme.lower())
+
+
+class _TokenStaysHome(urllib.request.HTTPRedirectHandler):
+    """Follow redirects, but never carry the token to another scheme, host or port."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
+        if new is not None and _origin(new.full_url) != _origin(req.full_url):
+            new.remove_header("Authorization")
+        return new
+
+
 def _token_safe(url: str) -> bool:
     """A mesh token only rides over TLS, or over plain http to this box's loopback.
+
     A mesh file pointing a service at http://<another host> must not leak it in clear."""
     parts = urllib.parse.urlsplit(url)
     if parts.scheme == "https" or _env("NOUGEN_MESH_ALLOW_CLEARTEXT_TOKEN") == "1":
@@ -453,7 +497,8 @@ def _call_http(spec: Dict[str, Any], args: Dict[str, Any], at: Optional[str], ti
     data = None
     headers = {"User-Agent": f"nougen-mesh/{MESH_VERSION}", "Accept": "application/json"}
     token = _env(f"NOUGEN_{service.upper().replace('-', '_')}_TOKEN") or _env("NOUGEN_MESH_TOKEN")
-    if token and _token_safe(url):
+    withheld = bool(token) and not _token_safe(url)
+    if token and not withheld:
         headers["Authorization"] = f"Bearer {token}"
     rpc = spec.get("rpc")
     if rpc:                                  # an MCP server over HTTP: JSON-RPC tools/call
@@ -470,11 +515,13 @@ def _call_http(spec: Dict[str, Any], args: Dict[str, Any], at: Optional[str], ti
         data = json.dumps(payload).encode()
         headers["Content-Type"] = "application/json"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method),
-                                    timeout=timeout) as r:
+        opener = urllib.request.build_opener(_TokenStaysHome)
+        with opener.open(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=timeout) as r:
             body = r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
-        raise MeshError(f"{spec['repo']}.{spec['name']}: HTTP {exc.code} from {service}") from exc
+        hint = (" (the token was not sent: this address is plain http to another machine; use https, or set "
+                "NOUGEN_MESH_ALLOW_CLEARTEXT_TOKEN=1 on a network you trust)") if withheld and exc.code in (401, 403) else ""
+        raise MeshError(f"{spec['repo']}.{spec['name']}: HTTP {exc.code} from {service}{hint}") from exc
     except (urllib.error.URLError, OSError) as exc:
         raise MeshError(f"{spec['repo']}.{spec['name']}: {service} not reachable ({exc})") from exc
     if rpc:
@@ -499,13 +546,18 @@ def _rpc_result(spec: Dict[str, Any], body: str) -> Any:
         err = msg["error"]
         raise MeshError(f"{spec['repo']}.{spec['name']}: {err.get('message', err) if isinstance(err, dict) else err}")
     result = msg.get("result")
-    if isinstance(result, dict) and isinstance(result.get("content"), list):
-        if result.get("structuredContent") is not None:
-            return result["structuredContent"]
-        texts = [c.get("text", "") for c in result["content"] if isinstance(c, dict) and c.get("type") == "text"]
+    if isinstance(result, dict):
+        content = result.get("content") if isinstance(result.get("content"), list) else None
+        texts = [c.get("text", "") for c in content or [] if isinstance(c, dict) and c.get("type") == "text"]
         joined = "\n".join(texts)
+        # The error flag is read first: a failed call can still carry
+        # structuredContent, and returning that would report a failure as success.
         if result.get("isError"):
             raise MeshError(f"{spec['repo']}.{spec['name']}: {joined or 'tool error'}")
+        if content is None:
+            return result
+        if result.get("structuredContent") is not None:
+            return result["structuredContent"]
         try:
             return json.loads(joined)
         except ValueError:
@@ -543,32 +595,59 @@ def manifest_from_mcp(repo: str, server: str, *, pythonpath: Optional[List[str]]
 
 
 # ---------------------------------------------------------------- setup
+def _keep_beside(path: Path, suffix: str) -> None:
+    """Copy a file beside itself, numbering later copies so the first original survives."""
+    kept, n = path.with_name(path.name + suffix), 1
+    while kept.exists():
+        n += 1
+        kept = path.with_name(f"{path.name}{suffix}.{n}")
+    shutil.copy2(path, kept)
+
+
 def setup(*, machine_name: Optional[str] = None, agent_name: Optional[str] = None, node_name: Optional[str] = None,
           repos_dir: Optional[str] = None, near: Optional[str] = None, force: bool = False) -> Dict[str, Any]:
     """First run: write <home>/mesh.json with this tester's own identity.
 
-    Keeps anything already in the file unless ``force``. Never copies another
+    Keeps anything already in the file unless ``force``, which starts over and
+    keeps the old file beside the new one. Never copies another
     box's names: the defaults come from this box (hostname, git config).
     """
     path = config_path()
+    try:
+        existing = path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        existing = ""
+    if existing.strip() and not isinstance(_read_json(path), dict):
+        # An unreadable file is somebody's config with a typo in it, not an empty one.
+        if not force:
+            raise MeshError(f"{path} is not a JSON object, so setup left it alone: fix it, "
+                            "or rerun with force to replace it (the old file is kept beside it)")
+        _keep_beside(path, ".unreadable")
+    elif existing.strip() and force:
+        _keep_beside(path, ".replaced")
     cfg = {} if force else load()
     cfg["schema"] = CONFIG_SCHEMA
     ident = cfg.get("identity") if isinstance(cfg.get("identity"), dict) else {}
-    ident["machine"] = machine_name or ident.get("machine") or machine()
-    ident["agent"] = agent_name or ident.get("agent") or agent()
-    ident["node"] = node_name or ident.get("node") or node()
-    cfg["identity"] = ident
-    if repos_dir:
-        os.environ["NOUGEN_REPOS_DIR"] = repos_dir
     found = cfg.get("repos") if isinstance(cfg.get("repos"), dict) else {}
-    for name, d in installed(near).items():
-        found.setdefault(name, str(d))
+    ignoring = _IGNORE_FILE.set(force)
+    try:
+        ident["machine"] = machine_name or ident.get("machine") or machine()
+        ident["agent"] = agent_name or ident.get("agent") or agent()
+        ident["node"] = node_name or ident.get("node") or node()
+        with _repos_dir(repos_dir):
+            for name, d in installed(near).items():
+                found.setdefault(name, str(d))
+    finally:
+        _IGNORE_FILE.reset(ignoring)
+    cfg["identity"] = ident
     cfg["repos"] = found
     cfg.setdefault("ports", {})
     cfg.setdefault("endpoints", {})
     cfg.setdefault("nodes", {})
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)       # one step: a crash mid-write cannot leave half a config
     return cfg
 
 
@@ -618,9 +697,14 @@ def install(dest: str, *, source: Optional[str] = None, only: Optional[List[str]
     ``pip install -e`` for repos that have a pyproject.toml.
     """
     pkg = package(source, near)
+    with _repos_dir(str(Path(dest).expanduser())):
+        return _install(dest, pkg, only, near, deps, dry_run)
+
+
+def _install(dest: str, pkg: Dict[str, Any], only: Optional[List[str]], near: Optional[str],
+             deps: bool, dry_run: bool) -> Dict[str, Any]:
     entries = pkg.get("repos") if isinstance(pkg.get("repos"), dict) else {}
     root = Path(dest).expanduser()
-    os.environ["NOUGEN_REPOS_DIR"] = str(root)
     out: Dict[str, Any] = {}
     for name in only or list(REPOS):
         have = repo_dir(name, near)
@@ -664,17 +748,131 @@ def _run_dir() -> Path:
     return home() / "run"
 
 
-def _pid_alive(pid: int) -> bool:
+_IS_WINDOWS = os.name == "nt"
+_WIN_QUERY_LIMITED = 0x1000         # PROCESS_QUERY_LIMITED_INFORMATION
+_WIN_STILL_ACTIVE = 259
+_WIN_ACCESS_DENIED = 5
+
+
+def _kernel32() -> Any:
+    import ctypes
+
+    return ctypes.WinDLL("kernel32", use_last_error=True)       # type: ignore[attr-defined]
+
+
+def _last_error() -> int:
+    import ctypes
+
+    return int(getattr(ctypes, "get_last_error", lambda: 0)())
+
+
+def _windows_process(pid: int) -> Optional[str]:
+    """Windows: the process's creation stamp, "" when it is alive but unreadable, None when gone.
+
+    Opens a query handle and reads it. It never signals: on Windows
+    ``os.kill(pid, 0)`` is CTRL_C_EVENT, which interrupts the very service
+    being checked.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = _kernel32()
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = k32.OpenProcess(_WIN_QUERY_LIMITED, False, pid)
+    if not handle:
+        return "" if _last_error() == _WIN_ACCESS_DENIED else None
     try:
-        os.kill(pid, 0)
-    except (OSError, ValueError):
+        code = wintypes.DWORD()
+        if not k32.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value != _WIN_STILL_ACTIVE:
+            return None
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not k32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
+            return ""
+        return f"win:{times[0].dwHighDateTime}:{times[0].dwLowDateTime}"
+    finally:
+        k32.CloseHandle(handle)
+
+
+def _pid_alive(pid: Any) -> bool:
+    """Is this pid a running process? Asks the OS and never signals the process."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if _IS_WINDOWS:
+        return _windows_process(pid) is not None
+    try:
+        os.kill(pid, 0)         # POSIX only: signal 0 delivers nothing
+    except PermissionError:
+        return True             # it exists and belongs to another user
+    except (OSError, OverflowError):
         return False
     return True
 
 
+def _pid_started(pid: int) -> str:
+    """A stamp naming this run of the pid (its start time), or "" when it cannot be read."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return ""
+    if pid <= 0:
+        return ""
+    if _IS_WINDOWS:
+        return _windows_process(pid) or ""
+    try:
+        after_name = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()
+        if len(after_name) > 19:
+            return f"proc:{after_name[19]}"          # field 22, starttime in clock ticks since boot
+    except (OSError, ValueError):
+        pass
+    try:
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    return "ps:" + " ".join(out.stdout.split()) if out.returncode == 0 and out.stdout.strip() else ""
+
+
+def _read_pidfile(pidfile: Path) -> Any:
+    """(pid, start stamp) a service was recorded with, or (None, "")."""
+    try:
+        lines = pidfile.read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, ValueError):
+        return None, ""
+    first = lines[0].strip() if lines else ""
+    if not first.isdigit() or int(first) <= 0:
+        return None, ""
+    return int(first), (lines[1].strip() if len(lines) > 1 else "")
+
+
+def _recorded_pid(pidfile: Path) -> Optional[int]:
+    """The recorded pid when that same process is still running, else None.
+
+    A pid alone proves nothing: after a reboot or a crash the number can
+    belong to an unrelated process, which would then be reported as the
+    service (so it is never started) or be sent the stop signal. The start
+    stamp written beside the pid has to match. A pid file written before
+    stamps existed has none and is trusted on liveness alone, as before.
+    """
+    pid, stamp = _read_pidfile(pidfile)
+    if pid is None or not _pid_alive(pid):
+        return None
+    if stamp:
+        now = _pid_started(pid)
+        if now and now != stamp:
+            return None
+    return pid
+
+
 def _service_state(svc: Dict[str, Any]) -> Dict[str, Any]:
     pidfile = _run_dir() / f"{svc['name']}.pid"
-    pid = int(pidfile.read_text().strip()) if pidfile.exists() and pidfile.read_text().strip().isdigit() else None
+    pid = _recorded_pid(pidfile)
     url = endpoint(svc.get("port_service") or svc["name"])
     health = url + str(svc.get("health") or "/health") if url else None
     answers = False
@@ -686,7 +884,7 @@ def _service_state(svc: Dict[str, Any]) -> Dict[str, Any]:
             answers = True          # something is listening
         except (urllib.error.URLError, OSError):
             answers = False
-    return {"repo": svc["repo"], "pid": pid if pid and _pid_alive(pid) else None, "url": url, "answers": answers}
+    return {"repo": svc["repo"], "pid": pid, "url": url, "answers": answers}
 
 
 def status(near: Optional[str] = None) -> Dict[str, Any]:
@@ -728,7 +926,7 @@ def start(names: Optional[List[str]] = None, near: Optional[str] = None) -> Dict
             continue
         finally:
             log.close()
-        (run / f"{name}.pid").write_text(str(proc.pid))
+        (run / f"{name}.pid").write_text(f"{proc.pid}\n{_pid_started(proc.pid)}\n", encoding="utf-8")
         out[name] = {"repo": svc["repo"], "state": "started", "pid": proc.pid, "log": str(logs / f"{name}.log")}
     return out
 
@@ -742,13 +940,13 @@ def stop(names: Optional[List[str]] = None, near: Optional[str] = None) -> Dict[
         if names and name not in names and svc["repo"] not in names:
             continue
         pidfile = _run_dir() / f"{name}.pid"
-        raw = pidfile.read_text().strip() if pidfile.exists() else ""
-        if not raw.isdigit() or not _pid_alive(int(raw)):
+        pid = _recorded_pid(pidfile)
+        if pid is None:             # gone, or the number now belongs to something else
             pidfile.unlink(missing_ok=True)
             out[name] = "not_running"
             continue
         try:
-            os.kill(int(raw), signal.SIGTERM)
+            os.kill(pid, signal.SIGTERM)
             out[name] = "stopped"
         except OSError as exc:
             out[name] = f"failed: {exc}"
@@ -812,8 +1010,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     ns = ap.parse_args(argv)
     here = os.getcwd() if _repo_top(Path(os.getcwd())) is not None else __file__
     if ns.cmd == "setup":
-        out: Any = setup(machine_name=ns.machine, agent_name=ns.agent, node_name=ns.node, repos_dir=ns.repos_dir,
-                         near=here, force=ns.force)
+        try:
+            out: Any = setup(machine_name=ns.machine, agent_name=ns.agent, node_name=ns.node, repos_dir=ns.repos_dir,
+                             near=here, force=ns.force)
+        except MeshError as exc:
+            print(json.dumps({"error": str(exc)}))
+            return 1
     elif ns.cmd == "whoami":
         out = {**identity(), "address": self_address()}
     elif ns.cmd == "doctor":

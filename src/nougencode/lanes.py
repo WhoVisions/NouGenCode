@@ -13,6 +13,7 @@ local Ollama uses the first model it has pulled.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import urllib.error
@@ -52,15 +53,34 @@ def open_model() -> str:
 
 
 def normalize_host(raw: str, default_port: int) -> str:
-    """An Ollama-style host (``0.0.0.0``, ``host:port``, URL) as a dialable base URL."""
+    """An Ollama-style host (``0.0.0.0``, ``host:port``, URL) as a dialable base URL.
+
+    Follows Ollama's own OLLAMA_HOST rules: a URL with no port uses its scheme's
+    port, a bare host uses ``default_port``, and a port that is not a port falls
+    back to that default instead of failing provider discovery.
+    """
     raw = raw.strip().rstrip("/")
-    if "://" not in raw:
+    if "://" in raw:
+        default_port = {"http": 80, "https": 443}.get(raw.split("://", 1)[0].lower(), default_port)
+    else:
+        try:
+            raw = f"[{ipaddress.IPv6Address(raw)}]"     # a bare ::1 needs brackets in a URL
+        except ValueError:
+            pass
         raw = "http://" + raw
-    u = urllib.parse.urlsplit(raw)
+    try:
+        u = urllib.parse.urlsplit(raw)
+    except ValueError:                                  # malformed address, e.g. an unclosed bracket
+        return f"http://127.0.0.1:{default_port}"
+    try:
+        port = u.port or default_port
+    except ValueError:                                  # not a number, or out of range
+        port = default_port
     host = u.hostname or "127.0.0.1"
     if host in ("0.0.0.0", "::"):
         host = "127.0.0.1"
-    port = u.port or default_port
+    if ":" in host:
+        host = f"[{host}]"
     return f"{u.scheme}://{host}:{port}{u.path}"
 
 

@@ -321,3 +321,25 @@ def test_mesh_cleartext_token_opt_in(monkeypatch):
     from nougencode.nougen_mesh import _token_safe
     monkeypatch.setenv("NOUGEN_MESH_ALLOW_CLEARTEXT_TOKEN", "1")
     assert _token_safe("http://10.0.0.5:8790/x")
+
+
+# ------------------------------------------------------------------ OLLAMA_HOST parsing
+@pytest.mark.parametrize("raw, want", [
+    ("", "http://127.0.0.1:11434"),
+    ("0.0.0.0", "http://127.0.0.1:11434"),
+    ("10.0.0.2:8080", "http://10.0.0.2:8080"),
+    ("::1", "http://[::1]:11434"),
+    ("http://[::1]:11434", "http://[::1]:11434"),
+    ("http://box", "http://box:80"),
+    ("https://x.y/z", "https://x.y:443/z"),
+    ("http://localhost:bad", "http://localhost:80"),
+    ("localhost:99999", "http://localhost:11434"),
+    ("http://[::1", "http://127.0.0.1:80"),
+])
+def test_normalize_host_follows_ollama_and_never_raises(raw, want):
+    assert lanes.normalize_host(raw, 11434) == want
+
+
+def test_a_failed_tool_call_is_an_error_even_with_structured_content():
+    src = Path(lanes.nougen_mesh.__file__).read_text(encoding="utf-8")
+    assert src.index('result.get("isError")') < src.index('result["structuredContent"]')
