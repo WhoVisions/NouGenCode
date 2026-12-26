@@ -20,6 +20,9 @@ class T(unittest.TestCase):
   h=render_markdown("[t](https://e.com) ![a](i.png)"); self.assertIn('href="https://e.com"',h); self.assertIn('src="i.png"',h)
  def test_local_img_base(self):
   self.assertIn("file:///vault/i.png", render_markdown("![a](i.png)", "/vault"))
+ def test_local_img_base_windows_drive(self):
+  h=render_markdown("![a](i.png)", "C:\\vault\\notes")
+  self.assertIn("file:///C:/vault/notes/i.png", h); self.assertNotIn("\\", h)
  def test_list_ol(self): self.assertIn("<ol>", render_markdown("1. one\n2. two"))
  def test_blockquote_hr(self):
   h=render_markdown("> q\n\n---"); self.assertIn("<blockquote>",h); self.assertIn("<hr>",h)

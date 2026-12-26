@@ -112,7 +112,10 @@ def _inline(text: str, base_dir: str|None=None) -> str:
 def _img(m, base_dir):
     alt,src=m.group(1),m.group(2)
     if base_dir and not re.match(r"^(https?:|data:|file:|/)", src):
-        src="file://"+os.path.join(base_dir, src)
+        # A file URL uses forward slashes and starts at a root slash, also for
+        # a Windows drive path: file:///C:/vault/i.png, never file://C:\\vault\\i.png.
+        joined=os.path.join(base_dir, src).replace("\\", "/")
+        src="file://"+(joined if joined.startswith("/") else "/"+joined)
     return f'<img alt="{alt}" src="{src}">'
 
 def _is_table_rule(line: str) -> bool:
