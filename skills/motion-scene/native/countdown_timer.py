@@ -141,6 +141,7 @@ class CountdownTimer:
 
     def set_datetime(self, target_epoch_ms):
         self.config.mode, self.config.target_epoch_ms = "datetime", int(target_epoch_ms)
+        self.config.steady_second = False  # period timers only
         self.state, self._end_fired = "idle", False
         return self
 
@@ -201,6 +202,9 @@ class CountdownTimer:
                 self.remaining_ms = max(0, self.remaining_ms - 1000)
             elif self.config.mode == "datetime" and epoch_ms is not None:
                 self.remaining_ms = max(0, self.config.target_epoch_ms - int(epoch_ms))
+                self._anchor_remaining = self.remaining_ms
+                if now_ms is not None:  # or pause() takes this stretch off again
+                    self._anchor_ms = int(now_ms)
             else:
                 self._sync(now_ms)
             if self.remaining_ms <= 0:
@@ -224,7 +228,7 @@ class CountdownTimer:
     def add_time(self, value, now_ms=None):
         """Add time. Pass ``now_ms`` on a running timer; without it the last tick counts as now."""
         ms = parse_duration(value)
-        if now_ms is not None and self.config.mode == "period" and not self.config.steady_second:
+        if now_ms is not None and not self.config.steady_second:
             self._sync(now_ms)
         if self.config.mode == "datetime":
             self.config.target_epoch_ms += ms  # the target drives the next tick
@@ -238,9 +242,10 @@ class CountdownTimer:
     def set_time(self, value, now_ms=None):
         if self.config.mode == "datetime":
             raise ValueError("a datetime timer counts to its target; use set_datetime")
+        ms = parse_duration(value)  # before anything changes
         if now_ms is not None and not self.config.steady_second:
             self._sync(now_ms)
-        self.remaining_ms = self.config.duration_ms = parse_duration(value)
+        self.remaining_ms = self.config.duration_ms = ms
         self._anchor_remaining = self.remaining_ms
         self._end_fired = False
         if self.state == "completed":
@@ -335,6 +340,9 @@ class TimerBank:
 
     def __init__(self, timers=None):
         self.timers = list(timers) if timers else [CountdownTimer()]
+        ids = [t.config.timer_id for t in self.timers]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"duplicate timer_id in {ids}")
 
     def get(self, timer_id=None):
         if timer_id is None:
@@ -381,6 +389,12 @@ class TimerBank:
         return [e for t in self.timers for e in t.pause(now_ms)]
 
     def stream_started(self, now_ms, epoch_ms=None):
+        # Checked first, so a refused start leaves every timer as it was.
+        if now_ms is None:
+            raise ValueError("play needs now_ms")
+        if epoch_ms is None and any(t.config.start_on_stream_start and
+                                    t.config.mode == "datetime" for t in self.timers):
+            raise ValueError("datetime play needs epoch_ms")
         events = []
         for t in self.timers:
             if t.config.start_on_stream_start:

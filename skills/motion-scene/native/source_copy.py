@@ -140,6 +140,9 @@ def _check_extras(env):
         if not isinstance(dep, dict) or dep.get("kind") not in ("scene", "source"):
             raise SourceCopyError(f"dependency {name!r} has no valid kind")
         _check_node(dep.get("payload"), f"dependency {name!r}")
+    omitted = env.get("secrets_omitted", [])
+    if not isinstance(omitted, list) or not all(isinstance(s, str) for s in omitted):
+        raise SourceCopyError("secrets_omitted must be a list of names")
     if not isinstance(env.get("scripts", {}), dict):
         raise SourceCopyError("scripts must be an object")
     places = env.get("placements", [])
@@ -345,7 +348,7 @@ def save_json(env, path):
 
 def load_json(path, expect_kind=None):
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        text = Path(path).read_text(encoding="utf-8-sig")  # Windows tools add a BOM
     except UnicodeDecodeError as exc:
         raise SourceCopyError(f"{path} is not a text file") from exc
     return from_clipboard_text(text, expect_kind=expect_kind)
@@ -454,6 +457,16 @@ def _plan_scripts(scripts, target, collision, warnings):
     return copy.deepcopy(scripts)
 
 
+def _repaired(payload, load_dir, exists, warnings):
+    """A copy of ``payload`` with paths repaired when the host asked for it."""
+    if load_dir is None or exists is None:
+        return copy.deepcopy(payload)
+    body, repairs, unresolved = repair_paths(payload, load_dir, exists)
+    warnings += [f"path repaired {a} -> {b}" for a, b in sorted(repairs.items())]
+    warnings += [f"path unresolved {p}" for p in unresolved]
+    return body
+
+
 def plan_paste(env, target, *, collision="rename", target_owner=None,
                load_dir=None, exists=None):
     """Plan landing an envelope in a target collection. Executes nothing.
@@ -477,8 +490,8 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
             raise SourceCopyError("filter paste needs target_owner")
         if target_owner not in taken:
             raise SourceCopyError(f"no target owner {target_owner!r}")
-        owner = (target.get("sources", {}).get(target_owner)
-                 or target.get("scenes", {}).get(target_owner))
+        sources = target.get("sources", {})  # an empty node is still a node
+        owner = (sources if target_owner in sources else target["scenes"])[target_owner]
         existing = {f.get("name") for f in owner.get("filters", [])}
         final = name
         if name in existing and collision == "reuse":
@@ -490,7 +503,7 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
                     f"filter {name!r} already on {target_owner!r}")
             if collision == "rename":
                 final = unique_name(name, existing)
-        payload = copy.deepcopy(env["payload"])
+        payload = _repaired(env["payload"], load_dir, exists, warnings)
         payload["name"] = final
         return {"kind": kind, "creates": [], "renames": {name: final}
                 if final != name else {}, "reuses": [], "replaces": [],
@@ -509,8 +522,9 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
         return {"kind": kind, "creates": [], "renames": {}, "reuses": [],
                 "replaces": [], "warnings": warnings,
                 "apply_script_settings": {"script": name,
-                                          "settings": copy.deepcopy(
-                                              env["payload"])}}
+                                          "settings": _repaired(
+                                              env["payload"], load_dir, exists,
+                                              warnings)}}
 
     # scene / source: the node itself plus every dependency payload
     nodes = [(kind, name, env["payload"])]
@@ -548,19 +562,16 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
         final = renames.get(node_name, node_name)
         body = _rewire(copy.deepcopy(payload), renames)
         body["name"] = final
-        if load_dir is not None and exists is not None:
-            body, repairs, unresolved = repair_paths(body, load_dir, exists)
-            for original, chosen in sorted(repairs.items()):
-                warnings.append(f"path repaired {original} -> {chosen}")
-            for original in unresolved:
-                warnings.append(f"path unresolved {original}")
+        body = _repaired(body, load_dir, exists, warnings)
         creates.append({"kind": node_kind, "name": final, "payload": body})
 
     plan = {"kind": kind, "creates": creates, "renames": renames,
             "reuses": sorted(reuses), "replaces": sorted(replaces),
             "warnings": warnings}
     if env.get("scripts"):
-        plan["apply_scripts"] = _plan_scripts(env["scripts"], target, collision, warnings)
+        plan["apply_scripts"] = _repaired(
+            _plan_scripts(env["scripts"], target, collision, warnings),
+            load_dir, exists, warnings)
     if env.get("placements"):
         # Where the source sat before. The host offers these; apply_plan does
         # not add anything to a scene by itself.
@@ -585,8 +596,8 @@ def apply_plan(target, plan):
         out[bucket][node["name"]] = copy.deepcopy(node["payload"])
     if plan.get("attach_filter"):
         attach = plan["attach_filter"]
-        owner = (out["sources"].get(attach["owner"])
-                 or out["scenes"].get(attach["owner"]))
+        owner = (out["sources"] if attach["owner"] in out["sources"]
+                 else out["scenes"])[attach["owner"]]
         filters = owner.setdefault("filters", [])
         new = copy.deepcopy(attach["filter"])
         at = next((i for i, f in enumerate(filters)
@@ -651,7 +662,7 @@ def diagnostics(collection):
                     f"{bucket[name].get('name')!r}")
             filter_names = [f.get("name") for f in bucket[name].get("filters", [])]
             for dup in sorted({f for f in filter_names
-                               if filter_names.count(f) > 1}):
+                               if f and filter_names.count(f) > 1}):
                 problems.append(f"{name!r} has duplicate filter {dup!r}")
     known = _names(collection)
     for name in sorted(known):

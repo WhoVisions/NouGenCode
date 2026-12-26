@@ -23,6 +23,8 @@ class RedirectReceiver:
     def __post_init__(self):
         if not self.scheme or not self.host:
             raise ValueError("redirect scheme+host must be declared")
+        # Schemes ignore case, so "HTTP" must meet the same rules as "http".
+        object.__setattr__(self, "scheme", self.scheme.lower())
         if self.scheme == "https" and not self.auto_verify:
             raise ValueError("https redirect needs autoVerify app-links")
         # Spotify refuses "localhost"; http is allowed for a loopback IP only.

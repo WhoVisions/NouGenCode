@@ -349,6 +349,8 @@ class MotionFilter:
 
     # -- sampling ------------------------------------------------------
     def sample(self, now_ms: float) -> Transform:
+        if not math.isfinite(now_ms):
+            raise ValueError("now_ms must be finite")
         self._now_ms = now_ms
         if self.state == "at_start":
             return self.start
@@ -362,8 +364,13 @@ class MotionFilter:
         out = spec.sample(t)
         if t >= 1.0:
             if self.state == "forward" and self.mode == "round_trip":
-                self.state, self._leg_start_ms = "backward", now_ms
+                # The way back starts when the way out ended, not at this frame,
+                # so a slow or dropped frame never makes the trip longer.
+                ended = self._leg_start_ms + self._leg_ms()
+                self.state, self._leg_start_ms = "backward", ended
                 self._leg_from, self._leg_share = None, 1.0
+                if now_ms > ended:
+                    return self.sample(now_ms)
             elif self.state == "forward":
                 self.state = "at_dest"
             else:

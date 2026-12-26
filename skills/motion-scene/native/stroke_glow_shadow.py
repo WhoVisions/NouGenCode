@@ -221,7 +221,7 @@ def diagnose(effects, mask_coverage: float, canvas_padding: dict | None = None) 
     for e in effects:
         e.validate()
         if e.size == 0: fixes.append(f"{e.kind}: size 0 is a no-op")
-        if canvas_padding:
+        if canvas_padding is not None:   # {} means no padding, not "not told"
             need = e.padding()
             short = [k for k in need if canvas_padding.get(k, 0) < need[k]]
             if short: fixes.append(f"{e.kind}: clipped on {','.join(short)}; padding {need}")

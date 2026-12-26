@@ -71,7 +71,7 @@ class Panel:
                                             *self.feed, *self.chips]):
             errs.append(f"{self.title}: empty panel refused")
         for m in self.metrics:
-            if m.estimated and "ESTIMATED" not in (self.provenance + m.label).upper():
+            if m.estimated and "ESTIMATED" not in f"{self.provenance} {m.label}".upper():
                 errs.append(f"{self.title}/{m.label}: estimated value must say ESTIMATED")
             if m.tone not in ("", "neon", "red", "purple"):
                 errs.append(f"{self.title}/{m.label}: unknown tone {m.tone!r}")
