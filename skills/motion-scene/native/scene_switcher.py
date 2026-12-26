@@ -56,6 +56,7 @@ Reversed natively as a deterministic macro engine:
 """
 from __future__ import annotations
 
+import math
 import random as _random
 from dataclasses import dataclass, field
 
@@ -93,6 +94,8 @@ OPERATORS = ("eq", "ne", "gt", "gte", "lt", "lte", "contains",
              "in", "between", "is_true", "is_false")
 
 MAX_MACRO_DEPTH = 8
+MAX_ACTIONS_PER_TICK = 1000        # macros calling macros multiply; depth alone is no bound
+FIRED_LOG_LIMIT = 1000             # newest intents kept in Engine.fired_log
 
 
 @dataclass
@@ -127,17 +130,20 @@ class Condition:
         else:
             actual = snapshot.get(self.field_name or self.type)
         result = _compare(actual, self.op, self.value)
+        if result is None:
+            return False        # unknown never matches, negated or not
         return (not result) if self.negate else result
 
 
-def _compare(actual, op: str, value) -> bool:
+def _compare(actual, op: str, value) -> bool | None:
+    """True or False, or None when the answer cannot be known."""
+    if actual is None or (isinstance(actual, float) and math.isnan(actual)):
+        return None             # unknown stays unknown, never guessed
     if op == "is_true":
         return actual is True or (actual is not None and actual != 0
                                   and actual != "" and actual is not False)
     if op == "is_false":
         return not _compare(actual, "is_true", None)
-    if actual is None:
-        return False            # unknown stays unknown, never guessed
     try:
         if op == "eq":
             return actual == value
@@ -158,8 +164,8 @@ def _compare(actual, op: str, value) -> bool:
         if op == "between":
             return value[0] <= actual <= value[1]
     except TypeError:
-        return False
-    return False
+        return None             # not comparable, so not known
+    return None
 
 
 @dataclass
@@ -179,8 +185,11 @@ class Action:
             errs.append("switch_scene needs a target scene")
         if self.type in ("sequence", "random") and not self.steps:
             errs.append(f"{self.type} needs steps")
-        if self.type == "wait" and self.seconds < 0:
-            errs.append("wait seconds must be >= 0")
+        if self.type in ("wait", "timer") and not (
+                math.isfinite(self.seconds) and self.seconds >= 0):
+            errs.append(f"{self.type} seconds must be >= 0")
+        if self.type == "variable" and _step_of(self.value) is None:
+            errs.append(f"variable step {self.value!r} is not a number")
         for step in self.steps:
             errs += step.validate()
         return errs
@@ -189,6 +198,20 @@ class Action:
         return {"macro": macro_name, "action": self.type,
                 "target": self.target, "value": self.value,
                 "at": now}
+
+
+def _step_of(value):
+    """The signed step of a "+=n" / "-=n" value, None when n is not a number,
+    and 0.0 for a plain value."""
+    if not (isinstance(value, str) and value[:2] in ("+=", "-=")):
+        return 0.0
+    try:
+        step = float(value[2:])
+    except ValueError:
+        return None
+    if not math.isfinite(step):
+        return None
+    return step if value[0] == "+" else -step
 
 
 @dataclass
@@ -264,6 +287,7 @@ class Engine:
         self._done_once: set[str] = set()
         self._scheduled: list[tuple[float, int, Action, str]] = []
         self._seq = 0
+        self._left = MAX_ACTIONS_PER_TICK
         self.fired_log: list[dict] = []
 
     # -- state helpers -------------------------------------------------
@@ -279,6 +303,8 @@ class Engine:
                 if not enabled:
                     self._was_true[name] = False
                     self._true_since.pop(name, None)
+                    # Its delayed steps go too, or a disabled macro still acts.
+                    self._scheduled = [s for s in self._scheduled if s[3] != name]
                 return
         raise KeyError(name)
 
@@ -288,6 +314,7 @@ class Engine:
         if now < self._now:
             raise ValueError("tick time must not go backwards")
         self._now = now
+        self._left = MAX_ACTIONS_PER_TICK
         intents: list[dict] = []
         intents += self._drain_scheduled(now)
         intents += self._drain_queues(now)
@@ -305,100 +332,105 @@ class Engine:
                 self._true_since.pop(macro.name, None)
             held = truth and (now - self._true_since[macro.name]
                               >= macro.hold_s)
-            was = self._was_true.get(macro.name, False)
-            fire = held and (macro.trigger == "level" or not was)
+            # ``acted``: the actions have run for this stretch of truth.
+            acted = self._was_true.get(macro.name, False)
             cooled = (now - self._last_fired.get(macro.name, -1e18)
                       >= macro.cooldown_s)
-            if fire and cooled:
-                intents += self._run_actions(macro, macro.actions,
+            if held and cooled and (macro.trigger == "level" or not acted):
+                intents += self._run_actions(macro.name, macro.actions,
                                              now, depth=0)
                 self._last_fired[macro.name] = now
+                acted = True
                 if macro.run_once:
                     self._done_once.add(macro.name)
-            elif not truth and was and macro.else_actions and cooled:
-                intents += self._run_actions(macro, macro.else_actions,
+            elif not truth and acted:
+                # The way back is never held by the cooldown, or the show stays
+                # on the fallback. The cooldown only spaces out the way there,
+                # and a rising edge inside it waits instead of being lost.
+                intents += self._run_actions(macro.name, macro.else_actions,
                                              now, depth=0)
-                self._last_fired[macro.name] = now
-            self._was_true[macro.name] = held
+                acted = False
+            self._was_true[macro.name] = acted
         self.fired_log += intents
+        del self.fired_log[:-FIRED_LOG_LIMIT]
         return intents
 
     # -- action execution (intents + pure state) -----------------------
-    def _run_actions(self, macro: Macro, actions: list, now: float,
+    def _run_actions(self, owner: str, actions: list, now: float,
                      depth: int) -> list[dict]:
+        """Run a list in order. Sequences and random picks are opened in place,
+        so a wait anywhere in them delays everything after it."""
         intents: list[dict] = []
+        pending = list(actions)
         delay = 0.0
-        for action in actions:
-            if action.type == "wait":
+        while pending:
+            action = pending.pop(0)
+            if action.type == "sequence":
+                pending[:0] = action.steps
+            elif action.type == "random":
+                pending.insert(0, action.steps[self._rng.randrange(len(action.steps))])
+            elif action.type == "wait":
                 delay += action.seconds
-                continue
-            if delay > 0:
+            elif delay > 0:
                 self._seq += 1
-                self._scheduled.append(
-                    (now + delay, self._seq, action, macro.name))
-                continue
-            intents += self._run_one(macro, action, now, depth)
+                self._scheduled.append((now + delay, self._seq, action, owner))
+            else:
+                intents += self._run_one(owner, action, now, depth)
         return intents
 
-    def _run_one(self, macro: Macro, action: Action, now: float,
+    def _run_one(self, owner: str, action: Action, now: float,
                  depth: int) -> list[dict]:
+        self._left -= 1
+        if self._left < 0:
+            return [] if self._left < -1 else [self._note(owner, action, "action-cap")]
         t = action.type
         if t == "variable":
-            self._apply_variable(action)
-            return [action.intent(macro.name, now)]
-        if t == "timer":
+            if not self._apply_variable(action):
+                return [self._note(owner, action, "not-a-number")]
+        elif t == "timer":
             self.timers[action.target] = now + action.seconds
-            return [action.intent(macro.name, now)]
-        if t == "queue":
+        elif t == "queue":
             self.queues.setdefault(action.target, []).extend(action.steps)
-            return [action.intent(macro.name, now)]
-        if t == "sequence":
-            return self._run_actions(macro, action.steps, now, depth)
-        if t == "random":
-            pick = action.steps[self._rng.randrange(len(action.steps))]
-            return self._run_one(macro, pick, now, depth)
-        if t == "macro":
+        elif t == "macro":
             if depth >= MAX_MACRO_DEPTH:
-                return [{"macro": macro.name, "action": "macro",
-                         "target": action.target,
-                         "value": "depth-cap", "at": now}]
+                return [self._note(owner, action, "depth-cap")]
             target = next((m for m in self.macros
                            if m.name == action.target), None)
             if target is None or not target.enabled:
-                return [{"macro": macro.name, "action": "macro",
-                         "target": action.target,
-                         "value": "missing-or-disabled", "at": now}]
-            return self._run_actions(target, target.actions, now,
+                return [self._note(owner, action, "missing-or-disabled")]
+            return self._run_actions(target.name, target.actions, now,
                                      depth + 1)
-        return [action.intent(macro.name, now)]
+        return [action.intent(owner, now)]
 
-    def _apply_variable(self, action: Action) -> None:
+    def _note(self, owner: str, action: Action, why: str) -> dict:
+        return {"macro": owner, "action": action.type, "target": action.target,
+                "value": why, "at": self._now}
+
+    def _apply_variable(self, action: Action) -> bool:
         name, value = action.target, action.value
-        if isinstance(value, str) and value.startswith("+="):
-            self.variables[name] = self.variables.get(name, 0) + float(value[2:])
-        elif isinstance(value, str) and value.startswith("-="):
-            self.variables[name] = self.variables.get(name, 0) - float(value[2:])
-        else:
-            self.variables[name] = value
+        step = _step_of(value)
+        if isinstance(value, str) and value[:2] in ("+=", "-="):
+            before = self.variables.get(name, 0)
+            if step is None or not isinstance(before, (int, float)):
+                return False
+            value = before + step
+        self.variables[name] = value
+        return True
 
     def _drain_scheduled(self, now: float) -> list[dict]:
         due = [s for s in self._scheduled if s[0] <= now]
         self._scheduled = [s for s in self._scheduled if s[0] > now]
         intents = []
-        for _, _, action, macro_name in sorted(due):
-            macro = next(m for m in self.macros if m.name == macro_name)
-            intents += self._run_one(macro, action, now, depth=0)
+        for _, _, action, owner in sorted(due, key=lambda s: s[:2]):
+            intents += self._run_one(owner, action, now, depth=0)
         return intents
 
     def _drain_queues(self, now: float) -> list[dict]:
         intents = []
         for name in sorted(self.queues):
             if self.queues[name]:
-                action = self.queues[name].pop(0)
-                intents.append({"macro": f"queue:{name}",
-                                "action": action.type,
-                                "target": action.target,
-                                "value": action.value, "at": now})
+                intents += self._run_actions(
+                    f"queue:{name}", [self.queues[name].pop(0)], now, depth=0)
         return intents
 
 

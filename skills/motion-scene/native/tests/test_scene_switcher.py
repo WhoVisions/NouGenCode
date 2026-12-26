@@ -3,6 +3,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from scene_switcher import (ACTION_TYPES, CONDITION_TYPES, Action,
                             Condition, Engine, Macro,
                             switch_on_silence)
+import scene_switcher as ss  # noqa: E402
 
 
 def scene_macro(**kw):
@@ -239,3 +240,89 @@ def test_deterministic_replay():
         return log
     assert run() == run()
     assert [i["target"] for i in run()] == ["BRB", "Main"]
+
+
+def _quiet(**kw):
+    return ss.Macro("quiet", [ss.Condition("audio", "mic_db", "lt", -50)],
+                    [ss.Action("switch_scene", "BRB")], [ss.Action("switch_scene", "Main")], **kw)
+
+
+def _targets(engine, snapshot, now):
+    return [i["target"] for i in engine.tick(snapshot, now)]
+
+
+def test_cooldown_never_strands_the_show_on_the_fallback():
+    e = ss.Engine([_quiet(cooldown_s=10)])
+    assert _targets(e, {"mic_db": -80}, 0) == ["BRB"]
+    assert _targets(e, {"mic_db": -10}, 3) == ["Main"]
+
+
+def test_silence_inside_the_cooldown_is_acted_on_when_it_ends():
+    e = ss.Engine([_quiet(cooldown_s=10)])
+    _targets(e, {"mic_db": -80}, 0); _targets(e, {"mic_db": -10}, 3)
+    assert _targets(e, {"mic_db": -80}, 5) == []
+    assert _targets(e, {"mic_db": -80}, 10) == ["BRB"]
+    assert _targets(e, {"mic_db": -80}, 30) == []
+
+
+def test_silence_that_ends_inside_the_cooldown_does_nothing():
+    e = ss.Engine([_quiet(cooldown_s=10)])
+    _targets(e, {"mic_db": -80}, 0); _targets(e, {"mic_db": -10}, 3); _targets(e, {"mic_db": -80}, 5)
+    assert [_targets(e, {"mic_db": -10}, t) for t in (7, 11, 40)] == [[], [], []]
+
+
+def test_a_missing_field_never_matches():
+    for c in (ss.Condition("streaming", op="is_false"), ss.Condition("audio", "mic_db", "lt", 0, negate=True),
+              ss.Condition("recording", negate=True)):
+        e = ss.Engine([ss.Macro("m", [c], [ss.Action("switch_scene", "X")])])
+        assert e.tick({}, 0) == [], c
+    c = ss.Condition("audio", "mic_db", "gt", 5, negate=True)
+    assert ss.Engine([ss.Macro("m", [c], [ss.Action("switch_scene", "X")])]).tick({"mic_db": "loud"}, 0) == []
+
+
+def _go(*actions):
+    return ss.Macro("m", [ss.Condition("scene", op="is_true")], list(actions))
+
+
+def test_queued_actions_really_run():
+    A = ss.Action
+    e = ss.Engine([_go(A("queue", "q", steps=[A("variable", "n", "+=2"), A("timer", "t", seconds=9),
+                                              A("sequence", steps=[A("source", "s1"), A("source", "s2")])]))])
+    for now in range(4): last = e.tick({"scene": "a"}, now)
+    assert e.variables == {"n": 2} and "t" in e.timers
+    assert [i["target"] for i in last] == ["s1", "s2"]
+
+
+def test_a_bad_variable_step_is_refused_and_never_raises_mid_tick():
+    A = ss.Action
+    for bad in ("+=abc", "-=", "+=nan"):
+        try: ss.Engine([_go(A("variable", "n", bad))]); assert False, bad
+        except ValueError: pass
+    e = ss.Engine([_go(A("variable", "n", "text"), A("variable", "n", "+=1"), A("source", "after"))])
+    out = e.tick({"scene": "a"}, 0)
+    assert [i["value"] for i in out[:2]] == ["text", "not-a-number"] and out[2]["target"] == "after"
+
+
+def test_disabling_a_macro_drops_its_delayed_actions():
+    A = ss.Action
+    e = ss.Engine([_go(A("wait", seconds=5), A("switch_scene", "Late"))])
+    e.tick({"scene": "a"}, 0); e.set_enabled("m", False)
+    assert e.tick({"scene": "a"}, 6) == []
+
+
+def test_waits_inside_sequence_and_random_delay_what_follows():
+    A = ss.Action
+    for wait in (A("sequence", steps=[A("source", "1"), A("wait", seconds=5)]),
+                 A("random", steps=[A("wait", seconds=5)])):
+        e = ss.Engine([_go(wait, A("source", "2"))])
+        assert "2" not in _targets(e, {"scene": "a"}, 0)
+        assert _targets(e, {"scene": "a"}, 5) == ["2"]
+
+
+def test_fan_out_and_log_are_bounded():
+    e = ss.Engine([_go(*[ss.Action("macro", "m")] * 6)])
+    out = e.tick({"scene": "a"}, 0)
+    assert len(out) <= ss.MAX_ACTIONS_PER_TICK and out[-1]["value"] == "action-cap"
+    m = _go(ss.Action("source", "x")); m.trigger = "level"; e = ss.Engine([m])
+    for now in range(ss.FIRED_LOG_LIMIT + 50): e.tick({"scene": "a"}, now)
+    assert len(e.fired_log) == ss.FIRED_LOG_LIMIT and e.fired_log[-1]["at"] == now
