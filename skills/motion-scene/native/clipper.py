@@ -15,6 +15,7 @@ claims. Dependency-free, deterministic: validation + gate logic +
 ffmpeg filter strings as pure functions (no wall-clock).
 """
 import math
+import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -30,6 +31,7 @@ REFERENCE_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com",
 FILLS = ("native", "slowmo", "pingpong")   # freeze/still rejected
 MAX_STRETCH = 2.0        # slow-mo cap; beyond this, ping-pong or re-cut
 MAX_SHOT_S = 13.0        # delivered shots ran 6-12.9s, all moving
+MAX_LOOP_FRAMES = 32767  # ffmpeg's own limit for the loop filter's size
 PATTERN_INTERRUPT_S = 3.0
 # measured 2026-12-19, center-band mean abs frame-diff, 13 samples:
 # old pulse heroes avg 22.5/11.5/10.1; real motion 34.3/33.5/27.9,
@@ -46,7 +48,10 @@ def source_host(url):
         host = (parts.hostname or "").rstrip(".")
     except ValueError:
         return ""
-    ok = parts.scheme in ("http", "https") and "." in host and url == url.strip()
+    # Browsers read a backslash as "/" and drop tabs and newlines, so a link holding one
+    # can open another host than the one read here.
+    ok = (parts.scheme in ("http", "https") and "." in host
+          and not re.search(r"[\\\s]", url))
     return host if ok else ""
 
 
@@ -132,11 +137,19 @@ class ClipPlan:
             if s.fill == "native" and s.stretch > 1.01:
                 errs.append(f"{tag}: native fill cannot stretch {s.stretch:.2f}x; "
                             "use slowmo or pingpong")
+            if s.fill == "native" and s.stretch < 0.99:
+                errs.append(f"{tag}: native fill would speed the source up to fit "
+                            f"{s.take_s}s into {s.duration_s}s; take less source")
+            if s.fill == "pingpong" and math.ceil(2 * s.take_s * FPS) > MAX_LOOP_FRAMES:
+                errs.append(f"{tag}: pingpong take_s {s.take_s}s is longer than "
+                            "ffmpeg can loop")
             if s.fill == "pingpong" and not s.take_s:
                 errs.append(f"{tag}: pingpong needs take_s, the length to loop")
             if s.fill == "slowmo" and s.stretch <= 1.0:
                 errs.append(f"{tag}: slowmo fill needs take_s < duration_s")
-        if self.script_duration_s > 0 and self.shots:
+        if not math.isfinite(self.script_duration_s) or self.script_duration_s < 0:
+            errs.append("script_duration_s must be a number >= 0")
+        elif self.script_duration_s > 0 and self.shots:
             total = sum(s.duration_s for s in self.shots)
             if abs(total - self.script_duration_s) > 0.5:
                 errs.append(f"beat coverage: shots total {total:.1f}s vs "

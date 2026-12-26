@@ -301,6 +301,7 @@ class Engine:
             if m.name == name:
                 m.enabled = enabled
                 if not enabled:
+                    self.macro_active[name] = False   # others may test it before the next pass
                     self._was_true[name] = False
                     self._true_since.pop(name, None)
                     # Its delayed steps go too, or a disabled macro still acts.
@@ -312,8 +313,8 @@ class Engine:
     # -- main tick -----------------------------------------------------
     def tick(self, snapshot: dict, now: float) -> list[dict]:
         """Advance to ``now``; return action intents due this tick."""
-        if now < self._now:
-            raise ValueError("tick time must not go backwards")
+        if not math.isfinite(now) or now < self._now:
+            raise ValueError("tick time must be a number and must not go backwards")
         self._now = now
         self._left = MAX_ACTIONS_PER_TICK
         intents: list[dict] = []
@@ -337,7 +338,12 @@ class Engine:
             acted = self._was_true.get(macro.name, False)
             cooled = (now - self._last_fired.get(macro.name, -1e18)
                       >= macro.cooldown_s)
+            # No room left this tick: leave ``acted`` alone, so the macro runs on
+            # the next tick instead of being marked done with nothing done.
+            full = self._left <= 0
             if held and cooled and (macro.trigger == "level" or not acted):
+                if full:
+                    continue
                 if macro.else_actions and not acted:
                     self._drop_waiting(macro.name)
                 intents += self._run_actions(macro.name, macro.actions,
@@ -347,6 +353,8 @@ class Engine:
                 if macro.run_once:
                     self._done_once.add(macro.name)
             elif not truth and acted:
+                if full and macro.else_actions:
+                    continue
                 # The way back is never held by the cooldown, or the show stays
                 # on the fallback. The cooldown only spaces out the way there,
                 # and a rising edge inside it waits instead of being lost.

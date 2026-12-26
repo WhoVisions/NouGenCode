@@ -143,8 +143,10 @@ class AudioTransitionEngine:
     {"source", "volume"?, "muted"?, "reason"} — apply in order."""
 
     def __init__(self, sources=None):
-        self.state = {name: SourceState(**(cfg or {}))
-                      for name, cfg in (sources or {}).items()}
+        self.state = {}
+        for name, cfg in (sources or {}).items():
+            st = SourceState(**(cfg or {}))
+            self.register(name, st.volume, st.muted)  # same checks as register()
         self.saved = {}    # source -> SourceState, most recent save wins
         self.faders = {}   # source -> _Fader, one per source (last wins)
         self._restore_stack = {}  # transition name -> {source: SourceState}
@@ -175,8 +177,11 @@ class AudioTransitionEngine:
 
     def tick(self, now_ms):
         """Advance faders; emit an intent per still-moving/finishing source."""
+        return self._advance(sorted(self.faders), now_ms)
+
+    def _advance(self, sources, now_ms):
         intents = []
-        for source in sorted(self.faders):
+        for source in sources:
             f = self.faders[source]
             vol = self._current_volume(source, now_ms)
             done = f.duration_ms <= 0 or now_ms >= f.start_ms + f.duration_ms
@@ -197,10 +202,12 @@ class AudioTransitionEngine:
             act = effect.action
             if act == "none":
                 continue
-            if source not in self.state and act != "mute":
+            if source not in self.state:
                 # Its real volume and mute are unknown. Guessing could blast
                 # music or open a muted mic; muting is the only safe action.
-                intents.append(self._unregistered(source, act))
+                # It stays unregistered: one mute does not tell us its volume.
+                intents.append({"source": source, "muted": True, "reason": f"mute:{phase}"}
+                               if act == "mute" else self._unregistered(source, act))
                 continue
             st = self._ensure(source)
             if act == "save":
@@ -256,7 +263,7 @@ class AudioTransitionEngine:
                                              int(now_ms), effect.duration_ms,
                                              effect.curve, transition_name)
                 if effect.duration_ms <= 0:
-                    intents.extend(self.tick(now_ms))
+                    intents.extend(self._advance([source], now_ms))  # this source only
                 continue
         return intents
 
@@ -273,9 +280,19 @@ class AudioTransitionEngine:
         """leaving/entering: AudioTransition lists in scene-item order
         (bottom-to-top). Leaving scene is processed before entering."""
         intents, carried = [], {}
+        # When several leaving items hold a level for one source, the oldest is the
+        # level from before any of them; the later ones saved a changed level.
+        order = {name: i for i, name in enumerate(self._restore_stack)}
+        gone = {i.name for i in leaving or [] if i.restore_on_leave}
+        oldest = {}  # source -> (place in order, SourceState)
+        for name, at in order.items():
+            if name in gone:
+                for source, prior in self._restore_stack[name].items():
+                    oldest.setdefault(source, (at, prior))
         for item in leaving or []:
             if item.restore_on_leave and item.name in self._restore_stack:
-                for source, prior in self._restore_stack.pop(item.name).items():
+                for source in self._restore_stack.pop(item.name):
+                    prior = oldest[source][1]
                     if self._hands_over(item, source, entering):
                         carried[source] = prior  # the next scene restores it instead
                         continue
@@ -294,6 +311,10 @@ class AudioTransitionEngine:
                     s: carried.get(s) or SourceState(self._current_volume(s, now_ms),
                                                      self.state[s].muted)
                     for s in item.targets if s in self.state}
+            elif item.restore_on_leave:  # already on: take over an older level only
+                held = self._restore_stack[item.name]
+                held.update({s: prior for s, prior in carried.items() if s in held
+                             and oldest[s][0] < order.get(item.name, -1)})
             intents.extend(self.apply_effect(item.name, item.targets,
                                              item.on_enter, now_ms, "enter"))
         return intents
