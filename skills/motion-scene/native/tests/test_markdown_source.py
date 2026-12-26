@@ -63,6 +63,20 @@ class T(unittest.TestCase):
   h,notes=sanitize_html('<img src="file:///C:/vault/i.png"><img src="https://e.com/i.png">')
   self.assertNotIn('src="#"', h); self.assertEqual(notes, [])
   self.assertIn('href="//host/x"', sanitize_html('<a href="//host/x">l</a>')[0])   # links are left alone
+ def test_raw_html_img_stays_in_base(self):
+  # A raw <img> gets the rule a markdown image gets: inside the note folder or removed.
+  for base, root in (("/vault", "file:///vault"), ("C:\\vault", "file:///C:/vault")):
+   for src in ("../x.png", "../../x.png", "sub/../../x.png", "..\\x.png", "%2e%2e/x.png", "%2E%2E%2Fx.png"):
+    h=render_markdown(f'<img alt="a" src="{src}">', base)
+    self.assertIn('src="#"', h, (base, src)); self.assertNotIn("x.png", h, (base, src))
+   self.assertIn(f'src="{root}/pic.png"', render_markdown('<img src="pic.png">', base))
+   self.assertIn(f'src="{root}/p.png"', render_markdown('<img src="sub/../p.png">', base))
+   self.assertIn(f'src="{root}/my%20pic%231.png"', render_markdown('<img src="my pic#1.png">', base))
+   for src in ("https://e.com/i.png", "/abs/i.png", "file:///C:/o/i.png", "data:image/png;base64,AA"):
+    self.assertIn(f'src="{src}"', render_markdown(f'<img src="{src}">', base), (base, src))
+  h,notes=sanitize_html('<img src="../x.png">', "/vault")
+  self.assertIn("removed image address outside the note folder", notes)
+  self.assertEqual(sanitize_html('<img src="../x.png">'), ('<img src="../x.png">', []))   # no folder given: as before
  def test_img_web_and_absolute_unchanged(self):
   self.assertIn('src="https://e.com/i.png"', render_markdown("![a](https://e.com/i.png)", "/vault"))
   self.assertIn('src="/abs/i.png"', render_markdown("![a](/abs/i.png)", "/vault"))
