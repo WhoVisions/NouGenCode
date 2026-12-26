@@ -87,7 +87,8 @@ def test_page_script_runs_with_and_without_a_lower_third():
     if not shutil.which("node"): pytest.skip("needs node")
     for title in ("", "MEMORY THAT WORKS"):
         s = spec(); s.lower_title = title
-        run = subprocess.run(["node", "-e", _PAGE], input=render_html(s), capture_output=True, text=True)
+        run = subprocess.run(["node", "-e", _PAGE], input=render_html(s), capture_output=True, text=True,
+                             encoding="utf-8")   # the page has characters cp1252 cannot encode
         assert run.returncode == 0, run.stderr
         assert json.loads(run.stdout) == {"on": [1, 1, "Audio Bars: Live Mic"], "off": [0, 0, "Audio Bars: Sim"],
                                           "bloom": "1.50", "ticks": 1, "hidden": not title}
