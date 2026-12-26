@@ -95,7 +95,8 @@ def ollama_url() -> str:
 
 def lmstudio_url() -> str:
     """NOUGEN_LMSTUDIO_URL, mesh endpoints.lmstudio, else loopback on NOUGEN_LMSTUDIO_PORT or 1234."""
-    return nougen_mesh.endpoint("lmstudio") or f"http://127.0.0.1:{LMSTUDIO_DEFAULT_PORT}"
+    url = nougen_mesh.endpoint("lmstudio")
+    return normalize_host(url, LMSTUDIO_DEFAULT_PORT) if url else f"http://127.0.0.1:{LMSTUDIO_DEFAULT_PORT}"
 
 
 def _via_open_disabled() -> bool:
@@ -114,7 +115,8 @@ def open_url() -> Optional[str]:
     configured = _env("NOUGEN_OPEN_URL") or str((nougen_mesh.load().get("endpoints") or {}).get("open") or "")
     if not configured and nougen_mesh.repo_dir("open", near=__file__) is None:
         return None
-    return nougen_mesh.endpoint("open")
+    url = nougen_mesh.endpoint("open")
+    return normalize_host(url, 8765) if url else url
 
 
 def open_tool_installed() -> bool:
@@ -127,8 +129,12 @@ def open_tool_installed() -> bool:
 
 
 def split_host_port(url: str, default_port: int) -> Tuple[str, int]:
-    u = urllib.parse.urlsplit(url)
-    return u.hostname or "127.0.0.1", u.port or default_port
+    """Host and port to probe. A bad address gives the defaults, never an exception."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        return u.hostname or "127.0.0.1", u.port or default_port
+    except ValueError:
+        return "127.0.0.1", default_port
 
 
 def _post_json(url: str, payload: Dict[str, Any], timeout: float) -> Dict[str, Any]:
