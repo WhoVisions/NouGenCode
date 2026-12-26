@@ -92,6 +92,36 @@ def test_deterministic():
     fx = Effect3D(rotation_x=10, rotation_y=20)
     assert corners(fx, W, H) == corners(fx, W, H)
 
+
+def test_homography_of_a_source_scaled_to_nothing():
+    from effect3d import PRESETS, apply_homography, homography
+    for name in ("spin_in_start", "spin_out_end"):
+        h = homography(PRESETS[name], W, H)
+        assert all(abs(a-b) < 1e-9 for x, y in ((0, 0), (W, H), (3, 7))
+                   for a, b in zip(apply_homography(h, x, y), (W/2, H/2)))
+    h = homography(Effect3D(scale_x=0), W, H)
+    assert abs(apply_homography(h, 0, 5)[0] - W/2) < 1e-9 and abs(apply_homography(h, 0, 5)[1] - 5) < 1e-9
+
+def test_homography_hits_the_corners():
+    from effect3d import apply_homography, homography
+    fx = Effect3D(rotation_x=30, rotation_y=-40, rotation_z=50, position_x=9, position_y=-4, position_z=50,
+                  scale_x=80, scale_y=120, shear_x=.3, shear_y=-.2)
+    for src, want in zip(((0, 0), (W, 0), (W, H), (0, H)), corners(fx, W, H)):
+        assert all(abs(a-b) < 1e-6 for a, b in zip(apply_homography(homography(fx, W, H), *src), want))
+
+def test_not_a_number_is_refused_everywhere():
+    nan = float("nan")
+    calls = [lambda n=n: Effect3D(**{n: nan}).validate() for n in ("shear_x", "position_y", "position_z", "fov_deg", "scale_x")]
+    for call in calls + [lambda: corners(Effect3D(), nan, H), lambda: corners(Effect3D(), W, float("inf"))]:
+        try: call()
+        except ValueError: continue
+        raise AssertionError()
+
+def test_backface_turned_over_twice_faces_front():
+    assert not Effect3D(rotation_x=180, rotation_y=180).backface
+    assert Effect3D(rotation_x=180).backface and Effect3D(shear_x=1.5, shear_y=1.5).backface
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()

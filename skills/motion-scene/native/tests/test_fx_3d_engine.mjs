@@ -14,7 +14,7 @@ test('isometric = orthographic rotX 35.26 rotY ±45', () => {
   assert.equal(F.normalize('isometric-left').params.rot.y, -45);
 });
 test('flat is identity transform (perspective only)', () => {
-  assert.match(F.toTransform('flat'), /^perspective\([\d.]+px\) translate3d\(0px, 0px, 0px\) rotateX\(0deg\)/);
+  assert.match(F.toTransform('flat'), /^perspective\([\d.]+px\) translate3d\(0px, 0px, 0px\) rotateZ\(0deg\) rotateY\(0deg\) rotateX\(0deg\)/);
 });
 test('orthographic omits perspective() — parallel lines', () => {
   assert.ok(!F.toTransform('isometric').includes('perspective('));
@@ -22,7 +22,7 @@ test('orthographic omits perspective() — parallel lines', () => {
 });
 test('transform order Projection>T>R>Shear>Scale, GPU only', () => {
   const s = F.toTransform({ rot: { x: 10, y: 20, z: 5 }, shear: { x: 4, y: -2 }, scale: { x: 1.2, y: 0.9, z: 1 }, pos: { x: 3, y: 4, z: 5 } });
-  const idx = ['perspective(', 'translate3d(', 'rotateX(', 'skewX(', 'scale3d('].map((k) => s.indexOf(k));
+  const idx = ['perspective(', 'translate3d(', 'rotateZ(', 'rotateY(', 'rotateX(', 'skew(', 'scale3d('].map((k) => s.indexOf(k));
   assert.deepEqual(idx, [...idx].sort((a, b) => a - b));
   assert.ok(!/blur|filter|mask/.test(s));
 });
@@ -134,4 +134,76 @@ test('animate drives sampleAnimation via injected rAF, coin-flip stops', () => {
   let now = 0;
   while (queue.length && now < 5000) { const fn = queue.shift(); fn(now); now += 100; }
   assert.match(el.style.transform, /rotateY\(0deg\)/);
+});
+
+// What a browser does with the string: multiply the functions left to right.
+function cssMatrix(css) {
+  const I = () => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+  const mul = (a, b) => I().map((_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[(i >> 2) * 4 + k] * b[k * 4 + (i % 4)], 0));
+  const rot = (i, j) => ([d]) => { const m = I(), r = d * Math.PI / 180;
+    m[i * 5] = m[j * 5] = Math.cos(r); m[i * 4 + j] = -Math.sin(r); m[j * 4 + i] = Math.sin(r); return m; };
+  const put = (o) => Object.assign(I(), o), tan = (d) => Math.tan(d * Math.PI / 180);
+  const fn = {
+    perspective: ([d]) => put({ 14: -1 / d }), translate3d: ([x, y, z]) => put({ 3: x, 7: y, 11: z }),
+    rotateX: rot(1, 2), rotateY: rot(2, 0), rotateZ: rot(0, 1),
+    skew: ([x, y]) => put({ 1: tan(x), 4: tan(y) }), scale3d: ([x, y, z]) => put({ 0: x, 5: y, 10: z }),
+  };
+  return [...css.matchAll(/(\w+)\(([^)]*)\)/g)].reduce((m, [, f, a]) => mul(m, fn[f](a.split(',').map(parseFloat))), I());
+}
+const POSES = [
+  { rot: { x: 30, y: 40, z: 50 } },
+  { mode: 'orthographic', rot: { x: 35, y: 45, z: -20 }, shear: { x: 20, y: 30 }, scale: { x: 1.2, y: 0.7 } },
+  { fov: 70, rot: { x: -30, y: 10, z: 120 }, shear: { x: -15, y: 25 }, pos: { z: -60 } },
+];
+test('the CSS string is the same transform as matrix4()', () => {
+  for (const p of [...POSES, ...Object.keys(F.PRESETS)]) {
+    const css = cssMatrix(F.toTransform(p)), m = F.matrix4(p);
+    css.forEach((v, i) => assert.ok(Math.abs(v - m[i]) < 1e-3, `${JSON.stringify(p)} cell ${i}: ${v} vs ${m[i]}`));
+  }
+});
+test('the browser and Python cores put the corners in the same place', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const [w, h] = [1280, 720];
+  const tan = (d) => Math.tan((d || 0) * Math.PI / 180);
+  const args = POSES.map((p) => ({ mode: p.mode || 'perspective', fov_deg: p.fov || 60,
+    rotation_x: p.rot.x, rotation_y: p.rot.y, rotation_z: p.rot.z, position_z: p.pos?.z || 0,
+    scale_x: (p.scale?.x ?? 1) * 100, scale_y: (p.scale?.y ?? 1) * 100, shear_x: tan(p.shear?.x), shear_y: tan(p.shear?.y) }));
+  const code = 'import sys,json;sys.path.insert(0,sys.argv[1]);from effect3d import *;'
+    + 'print(json.dumps([corners(Effect3D(**a),1280,720) for a in json.loads(sys.argv[2])]))';
+  const dir = decodeURIComponent(new URL('..', import.meta.url).pathname);
+  const run = spawnSync('python3', ['-B', '-c', code, dir, JSON.stringify(args)], { encoding: 'utf8' });
+  if (run.error) return t.skip('needs python3');
+  assert.equal(run.status, 0, run.stderr);
+  JSON.parse(run.stdout).forEach((want, n) => {
+    const m = F.matrix4(POSES[n], { height: h });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], i) => {
+      const [x, y] = [sx * w / 2, sy * h / 2], at = (r) => m[r * 4] * x + m[r * 4 + 1] * y + m[r * 4 + 3];
+      assert.ok(Math.abs(w / 2 + at(0) / at(3) - want[i][0]) < 1e-6, `pose ${n} corner ${i}`);
+      assert.ok(Math.abs(h / 2 + at(1) / at(3) - want[i][1]) < 1e-6, `pose ${n} corner ${i}`);
+    });
+  });
+});
+test('bad input never becomes a silent zero, a NaN or a built-in name', () => {
+  for (const bad of [null, '', ' ', true, [], NaN]) {
+    const { params, adjustments } = F.normalize({ scale: { x: bad } });
+    assert.equal(params.scale.x, 1); assert.equal(adjustments.length, 1);
+  }
+  assert.equal(F.normalize({ rot: { x: '12' } }).params.rot.x, 12);
+  for (const name of ['toString', 'constructor', '__proto__']) {
+    assert.throws(() => F.normalize(name), /unknown preset/); assert.throws(() => F.tween('flat', 'floor', 0.5, name), /easing/);
+  }
+  for (const height of [NaN, 0, -5]) assert.ok(!/NaN|-|Infinity/.test(F.toTransform('flat', { height })));
+});
+test('backface: turned over twice faces front again', () => {
+  const back = (x, y, shear = {}) => F.diagnostics({ rot: { x, y }, shear }).backface;
+  assert.deepEqual([back(0, 120), back(120, 0), back(180, 180), back(0, 0, { x: 50, y: 50 })], [true, true, false, true]);
+});
+test('controller: a mode change survives the next slider move', () => {
+  const made = [];
+  const el = () => { const e = { style: {}, dataset: {}, on: {}, appendChild() {}, addEventListener(k, f) { this.on[k] = f; } }; made.push(e); return e; };
+  const show = el(), doc = { createElement: el, querySelector: () => show };
+  const ctl = F.mountController(el(), { document: doc });
+  ctl.setParams({ ...ctl.getParams(), mode: 'orthographic' });
+  const slider = made.find((e) => e.dataset.key && e.on.input); slider.value = slider.max; slider.on.input();
+  assert.equal(ctl.getParams().mode, 'orthographic'); assert.ok(!show.style.transform.includes('perspective('));
 });

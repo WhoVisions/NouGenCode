@@ -39,6 +39,8 @@ class Effect3D:
     shear_y: float = 0.0
     def validate(self):
         if self.mode not in MODES: raise ValueError(f"mode {MODES}")
+        for n, v in vars(self).items():
+            if n != "mode" and not math.isfinite(v): raise ValueError(f"{n} must be a finite number")
         if not 1.0 <= self.fov_deg <= 179.0: raise ValueError("fov 1..179")
         for n in ("rotation_x", "rotation_y", "rotation_z"):
             if not -180.0 <= getattr(self, n) <= 180.0:
@@ -57,7 +59,10 @@ class Effect3D:
     @property
     def backface(self):
         """True when turned past edge-on: image shows mirrored/backwards."""
-        return abs(wrap_deg(self.rotation_x)) > 90 or abs(wrap_deg(self.rotation_y)) > 90
+        # Turned past edge-on about both axes, the front faces the viewer again;
+        # a strong enough shear on both axes mirrors too.
+        turned = (abs(wrap_deg(self.rotation_x)) > 90) != (abs(wrap_deg(self.rotation_y)) > 90)
+        return turned != (self.shear_x*self.shear_y > 1)
 
 def _rot(x, y, z, fx):
     ax, ay, az = (math.radians(v) for v in (fx.rotation_x, fx.rotation_y, fx.rotation_z))
@@ -70,7 +75,7 @@ def _rot(x, y, z, fx):
 def corners(fx: Effect3D, width: float, height: float):
     """Projected corners TL,TR,BR,BL in source px coords (origin top-left)."""
     fx.validate()
-    if width <= 0 or height <= 0: raise ValueError("source size > 0")
+    if not (0 < width < math.inf and 0 < height < math.inf): raise ValueError("source size > 0")
     hw, hh = width/2, height/2
     focal = hh / math.tan(math.radians(fx.fov_deg)/2)
     out = []
@@ -88,29 +93,22 @@ def corners(fx: Effect3D, width: float, height: float):
         out.append((hw + fx.position_x + x*s, hh + fx.position_y + y*s))
     return tuple(out)
 
-def _solve(a, b):
-    n = len(b)
-    m = [row[:] + [b[i]] for i, row in enumerate(a)]
-    for c in range(n):
-        p = max(range(c, n), key=lambda r: abs(m[r][c]))
-        if abs(m[p][c]) < 1e-12: raise ValueError("degenerate corners")
-        m[c], m[p] = m[p], m[c]
-        for r in range(n):
-            if r != c:
-                f = m[r][c]/m[c][c]
-                m[r] = [v - f*w for v, w in zip(m[r], m[c])]
-    return [m[i][n]/m[i][i] for i in range(n)]
-
 def homography(fx: Effect3D, width: float, height: float):
-    """3x3 row-major matrix mapping source px -> warped px (host shader/CSS)."""
-    dst = corners(fx, width, height)
-    src = ((0,0),(width,0),(width,height),(0,height))
-    a, b = [], []
-    for (x, y), (u, v) in zip(src, dst):
-        a.append([x,y,1,0,0,0,-u*x,-u*y]); b.append(u)
-        a.append([0,0,0,x,y,1,-v*x,-v*y]); b.append(v)
-    h = _solve(a, b) + [1.0]
-    return tuple(tuple(h[i*3:(i+1)*3]) for i in range(3))
+    """3x3 row-major matrix mapping source px -> warped px (host shader/CSS).
+
+    Built straight from the transform, so a source scaled to nothing (the first
+    frame of a spin-in) still gives a matrix: every pixel lands on one point."""
+    corners(fx, width, height)  # validates, and refuses corners behind the camera
+    hw, hh = width/2, height/2
+    focal = hh / math.tan(math.radians(fx.fov_deg)/2)
+    def project(px, py):  # affine in px, py: (u*w, v*w, w)
+        x = (px-hw) * fx.scale_x/100.0; y = (py-hh) * fx.scale_y/100.0
+        x, y = x + fx.shear_x*y, y + fx.shear_y*x
+        x, y, z = _rot(x, y, 0.0, fx)
+        w = (focal - z - fx.position_z)/focal if fx.mode == "perspective" else 1.0
+        return ((hw + fx.position_x)*w + x, (hh + fx.position_y)*w + y, w)
+    o, ex, ey = project(0, 0), project(1, 0), project(0, 1)
+    return tuple(((ex[i]-o[i])/o[2], (ey[i]-o[i])/o[2], o[i]/o[2]) for i in range(3))
 
 def apply_homography(h, x, y):
     w = h[2][0]*x + h[2][1]*y + h[2][2]

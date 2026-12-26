@@ -65,9 +65,7 @@
   }
   $('#target').addEventListener('change', mount);
   $('#mode').addEventListener('change', (e) => {
-    const p = ctl.getParams(); p.mode = e.target.value;
-    NouGen3D.set($('#target').value, p);
-    $('#json').value = JSON.stringify({ targets: { [$('#target').value]: p } }, null, 2);
+    ctl.setParams({ ...ctl.getParams(), mode: e.target.value });
   });
   $('#flip').onclick = () => { stopAnim?.(); stopAnim = NouGen3D.animate($('#target').value, 'coin-flip'); };
   $('#float').onclick = () => { stopAnim?.(); stopAnim = NouGen3D.animate($('#target').value, 'idle-float'); };

@@ -55,7 +55,12 @@ const EASINGS = {
 };
 
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
-const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+// null, '' and booleans turn into 0 or 1 under Number(); they are not numbers here.
+const num = (v, fallback) => {
+  const ok = typeof v === 'number' || (typeof v === 'string' && v.trim() !== '');
+  return ok && Number.isFinite(Number(v)) ? Number(v) : fallback;
+};
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function wrapDeg(a) { const w = ((a + 180) % 360 + 360) % 360 - 180; return w === -180 ? 180 : w; }
 const clone = (p) => JSON.parse(JSON.stringify(p));
 
@@ -64,7 +69,7 @@ function normalize(input) {
   const adjustments = [];
   let src = input == null ? {} : input;
   if (typeof src === 'string') {
-    if (!(src in PRESETS)) throw new Error(`unknown preset "${src}" (${Object.keys(PRESETS).join(', ')})`);
+    if (!has(PRESETS, src)) throw new Error(`unknown preset "${src}" (${Object.keys(PRESETS).join(', ')})`);
     src = PRESETS[src];
   }
   const p = clone(DEFAULTS);
@@ -89,7 +94,8 @@ function normalize(input) {
 
 /** CSS perspective distance (px) for a fov at a reference height. */
 function perspectivePx(fov, height = 720) {
-  return (height / 2) / Math.tan((clamp(fov, LIMITS.fov) * Math.PI / 180) / 2);
+  const h = Number.isFinite(height) && height > 0 ? height : 720; // never NaN into the DOM
+  return (h / 2) / Math.tan((clamp(fov, LIMITS.fov) * Math.PI / 180) / 2);
 }
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
@@ -99,8 +105,9 @@ function toTransform(input, { height = 720 } = {}) {
   const parts = [];
   if (p.mode === 'perspective') parts.push(`perspective(${r3(perspectivePx(p.fov, height))}px)`);
   parts.push(`translate3d(${r3(p.pos.x)}px, ${r3(p.pos.y)}px, ${r3(p.pos.z)}px)`);
-  parts.push(`rotateX(${r3(p.rot.x)}deg) rotateY(${r3(p.rot.y)}deg) rotateZ(${r3(p.rot.z)}deg)`);
-  if (p.shear.x || p.shear.y) parts.push(`skewX(${r3(p.shear.x)}deg) skewY(${r3(p.shear.y)}deg)`);
+  // CSS applies the last function first: X, then Y, then Z, as matrix4() does.
+  parts.push(`rotateZ(${r3(p.rot.z)}deg) rotateY(${r3(p.rot.y)}deg) rotateX(${r3(p.rot.x)}deg)`);
+  if (p.shear.x || p.shear.y) parts.push(`skew(${r3(p.shear.x)}deg, ${r3(p.shear.y)}deg)`);
   parts.push(`scale3d(${r3(p.scale.x)}, ${r3(p.scale.y)}, ${r3(p.scale.z)})`);
   return parts.join(' ');
 }
@@ -134,7 +141,7 @@ function matrix4(input, { height = 720 } = {}) {
 
 /** Shortest-path angle tween between presets/params. t 0..1, deterministic. */
 function tween(a, b, t, easing = 'smoothstep') {
-  if (!(easing in EASINGS)) throw new Error(`easing ${Object.keys(EASINGS).join('|')}`);
+  if (!has(EASINGS, easing)) throw new Error(`easing ${Object.keys(EASINGS).join('|')}`);
   const A = normalize(a).params, B = normalize(b).params;
   if (A.mode !== B.mode) throw new Error('cannot tween across modes (perspective<->orthographic)');
   const e = EASINGS[easing](clamp(num(t, 0), [0, 1]));
@@ -173,7 +180,8 @@ function sampleAnimation(name, tMs) {
 function diagnostics(input) {
   const { params: p, adjustments } = normalize(input);
   const fixes = [...adjustments];
-  const backface = Math.abs(wrapDeg(p.rot.x)) > 90 || Math.abs(wrapDeg(p.rot.y)) > 90;
+  const backface = ((Math.abs(wrapDeg(p.rot.x)) > 90) !== (Math.abs(wrapDeg(p.rot.y)) > 90))
+    !== (Math.tan(p.shear.x * Math.PI / 180) * Math.tan(p.shear.y * Math.PI / 180) > 1);
   if (backface) fixes.push('backface: panel mirrored; keep |rot.x|,|rot.y| <= 90 or accept mirror');
   if (Math.abs(Math.abs(wrapDeg(p.rot.x)) - 90) < 2 || Math.abs(Math.abs(wrapDeg(p.rot.y)) - 90) < 2)
     fixes.push('edge-on: near 90deg collapse; expect a sliver (coin-flip midpoint only)');
@@ -306,7 +314,8 @@ function mountController(root, { target = '#show', onChange = () => {}, document
     for (const c of CONTROLS) inputs[c.key].value = values[c.key];
   }
   sync(); emit();
-  return { getParams: () => clone(current), setPreset: (n) => { current = normalize(n).params; sync(); emit(); } };
+  const setParams = (p) => { current = normalize(p).params; sync(); emit(); };
+  return { getParams: () => clone(current), setParams, setPreset: (n) => { current = normalize(n).params; sync(); emit(); } };
 }
 
 const NouGen3D = {
