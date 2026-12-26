@@ -31,7 +31,8 @@ _BAD_CSS = re.compile(r"url\s*\(|image-set|expression|javascript|@import|positio
 _MAX_QUOTE_DEPTH = 20
 
 def _is_share(url: str) -> bool:
-    """Does this address name another machine once the page is loaded from a file?
+    """Is this an address no image may use: one that names another machine once
+    the page is loaded from a file, or a relative file: address?
     //host/x, \\\\host\\x, file://host/x, file:////host/x and file://localhost//host/x
     all open a Windows network share. file:///C:/x, file:/x, file://localhost/x and
     file://C:/x stay on this machine."""
@@ -42,6 +43,10 @@ def _share_form(u: str) -> bool:
     if u.startswith("//"): return True
     if not u.startswith("file:"): return False
     rest = u[5:]; n = len(rest) - len(rest.lstrip("/"))
+    # file:../x.png and file:x.png are relative: a file page resolves them from
+    # its own folder, steps and all, so no folder rule can hold them. Refused
+    # like a share. file:/x and file:C:/x name a full path and stay.
+    if n == 0 and not re.match(r"[a-z][:|]", rest): return True
     if n >= 4: return True
     if n != 2: return False                                  # file:x, file:/x, file:///x are local
     host, _, path = rest[2:].partition("/")
@@ -56,9 +61,9 @@ def _safe_url(url: str, attr: str) -> bool:
     return m.group(1) in ("http", "https", "mailto", "file") or (attr == "src" and u.startswith("data:image/"))
 
 class _Sanitizer(HTMLParser):
-    def __init__(self):
+    def __init__(self, base_dir: str|None=None):
         super().__init__(convert_charrefs=True)
-        self.out=[]; self.notes=[]; self.open=[]; self.dropping=[]
+        self.out=[]; self.notes=[]; self.open=[]; self.dropping=[]; self.base_dir=base_dir
     def _note(self, n):
         if n not in self.notes: self.notes.append(n)
     def handle_starttag(self, tag, attrs):
@@ -80,6 +85,11 @@ class _Sanitizer(HTMLParser):
             # An image loads with no click, so a share address in src would reach
             # another machine as soon as the note opens. Links are left alone.
             elif k=="src" and _is_share(v): self._note("removed network share image address"); v="#"
+            # A raw <img> in the note never passes _img, so a relative src gets the
+            # same rule here: it stays inside the note's folder or it is removed.
+            elif k=="src" and self.base_dir and not _ABS_SRC.match(v):
+                v=_local_src(v, self.base_dir)
+                if v is None: self._note("removed image address outside the note folder"); v="#"
             if k=="style" and _BAD_CSS.search(v): self._note("removed unsafe style"); continue
             kept.append(f' {k}="{html.escape(v)}"')
         self.out.append(f"<{tag}{''.join(kept)}>")
@@ -100,8 +110,10 @@ class _Sanitizer(HTMLParser):
     def handle_data(self, data):
         if not self.dropping: self.out.append(html.escape(data, quote=False))
 
-def sanitize_html(raw: str) -> tuple[str, list[str]]:
-    p=_Sanitizer(); p.feed(raw); p.close()
+def sanitize_html(raw: str, base_dir: str|None=None) -> tuple[str, list[str]]:
+    """Safe html and the notes on what was removed. With base_dir, a relative
+    image address is tied to that folder and one that leaves it is removed."""
+    p=_Sanitizer(base_dir); p.feed(raw); p.close()
     if p.dropping: p._note(f"unclosed <{p.dropping[0]}> hides the rest of the document")
     return "".join(p.out)+"".join(f"</{t}>" for t in reversed(p.open)), p.notes
 
@@ -137,21 +149,26 @@ def _img(m, base_dir):
     # //host/x, \\host\x and file://host/x are a network share once the page is
     # loaded from a file: no image, the alt text stays.
     if _is_share(html.unescape(src)): return alt
-    if base_dir and not re.match(r"^(https?:|data:|file:|/)", src, re.I):
-        # A relative image stays inside the note's folder. ../ steps, a drive
-        # path (C:/other/x.png) and their percent-coded forms (%2e%2e/, which a
-        # browser reads as ../) are refused: no image, the alt text stays.
-        base=posixpath.normpath(_unslash(base_dir))
-        rel=html.unescape(src)                              # the text was escaped before this point
-        joined=_inside(base, rel)
-        if joined is None or _inside(base, unquote(rel)) is None: return alt
-        # # ? space and the like in a folder or file name are percent-coded, or
-        # the browser cuts the address there. % is left alone: my%20pic.png works.
-        joined=quote(joined, safe="/:%")
-        # A file URL uses forward slashes and starts at a root slash, also for
-        # a Windows drive path: file:///C:/vault/i.png, never file://C:\\vault\\i.png.
-        src="file://"+(joined if joined.startswith("/") else "/"+joined)
+    if base_dir and not _ABS_SRC.match(src):
+        src=_local_src(html.unescape(src), base_dir)        # the text was escaped before this point
+        if src is None: return alt
     return f'<img alt="{alt}" src="{src}">'
+
+_ABS_SRC = re.compile(r"^(https?:|data:|file:|/|#)", re.I)   # not relative: left as written
+
+def _local_src(rel: str, base_dir: str) -> str|None:
+    """The file URL of a relative image inside base_dir, or None when it leaves it.
+    ../ steps, a drive path (C:/other/x.png) and their percent-coded forms
+    (%2e%2e/, which a browser reads as ../) are refused."""
+    base=posixpath.normpath(_unslash(base_dir))
+    joined=_inside(base, rel)
+    if joined is None or _inside(base, unquote(rel)) is None: return None
+    # # ? space and the like in a folder or file name are percent-coded, or
+    # the browser cuts the address there. % is left alone: my%20pic.png works.
+    joined=quote(joined, safe="/:%")
+    # A file URL uses forward slashes and starts at a root slash, also for
+    # a Windows drive path: file:///C:/vault/i.png, never file://C:\\vault\\i.png.
+    return "file://"+(joined if joined.startswith("/") else "/"+joined)
 
 def _unslash(path: str) -> str:
     return path.replace("\\", "/")
@@ -169,7 +186,7 @@ def _is_table_rule(line: str) -> bool:
     return "-" in line and not line.strip().strip("|-: \t")
 
 def render_markdown(md: str, base_dir: str|None=None) -> str:
-    return sanitize_html(_render_blocks(md.replace("\x00",""), base_dir))[0]
+    return sanitize_html(_render_blocks(md.replace("\x00",""), base_dir), base_dir)[0]
 
 def _render_blocks(md: str, base_dir: str|None=None, depth: int=0) -> str:
     """Markdown to html that is NOT yet safe: callers pass it through sanitize_html."""
