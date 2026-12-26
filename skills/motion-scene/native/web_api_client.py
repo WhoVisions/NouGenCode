@@ -9,7 +9,10 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
+from urllib.parse import urlparse
 from spotify_auth import TokenSet, READ_SCOPES
+
+MAX_RETRY_WAIT_S = 5   # longest Retry-After waited out here
 
 @dataclass
 class SdkConfig:
@@ -36,8 +39,12 @@ class WebApiClient:
 
     @classmethod
     def with_user_authorization(cls, client_id, redirect_uri, scopes=READ_SCOPES, **kw):
-        if not redirect_uri.startswith(("https://","http://127.0.0.1","http://localhost")):
-            raise ValueError("redirect must be https or loopback")
+        p = urlparse(redirect_uri)
+        # Compare the parsed host: "http://127.0.0.1.example.com" is not loopback.
+        # Spotify refuses "localhost"; http is allowed for a loopback IP only.
+        if not (p.scheme == "https" and p.hostname
+                or p.scheme == "http" and p.hostname in ("127.0.0.1", "::1")):
+            raise ValueError("redirect must be https or a loopback IP")
         return cls(client_id, "user_pkce", scopes=tuple(scopes), **kw)
     @classmethod
     def with_client_credentials(cls, client_id, secret, *, server_side: bool, **kw):
@@ -66,9 +73,12 @@ class WebApiClient:
         status, headers, body = self.config.fetch(url, init)
         self.config.after_request(url, init, (status, headers, body))
         if status == 429 and not _retried:
-            wait = float(headers.get("Retry-After", 1))
-            time.sleep(min(wait, 5))
-            return self.request(method, path, params, _retried=True)
+            try: wait = max(0.0, float(headers.get("Retry-After", 1)))
+            except (TypeError, ValueError): wait = 1.0
+            # Retrying early only gets refused again, so a long wait goes to the caller.
+            if wait <= MAX_RETRY_WAIT_S:
+                time.sleep(wait)
+                return self.request(method, path, params, _retried=True)
         if status == 401 and self.tokens.refresh and self.refresh_fn and not _retried:
             self.tokens = self.refresh_fn(self.tokens)
             return self.request(method, path, params, _retried=True)

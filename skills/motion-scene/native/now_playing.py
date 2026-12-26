@@ -78,7 +78,7 @@ def normalize(provider: str, raw: dict, fetched_at_ms: int = 0) -> Track | None:
             ", ".join(a.get("name","") for a in item.get("artists",[])),
             (item.get("album") or {}).get("name",""),
             imgs[0]["url"] if imgs else "",
-            item.get("duration_ms",0), raw.get("progress_ms",0),
+            item.get("duration_ms") or 0, raw.get("progress_ms") or 0,  # Spotify may send null
             bool(raw.get("is_playing")), fetched_at_ms,
             explicit=bool(item.get("explicit")),
             context=(raw.get("context") or {}).get("type",""),

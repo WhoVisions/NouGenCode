@@ -85,7 +85,8 @@ def store_tokens_atomic(path: str, payload: bytes) -> None:
     d = os.path.dirname(path) or "."
     fd, tmp = tempfile.mkstemp(dir=d)
     try:
-        os.fchmod(fd, 0o600); os.write(fd, payload); os.close(fd)
+        # mkstemp already creates the file 0600; os.fchmod is missing on Windows.
+        with os.fdopen(fd, "wb") as f: f.write(payload)
         os.replace(tmp, path)
     except BaseException:
         try: os.unlink(tmp)

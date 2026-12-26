@@ -92,7 +92,7 @@ if __name__=="__main__":
     print(f"{len(fns)}/{len(fns)} passed")
 
 # --- web-api-ts-sdk amendment ---
-from web_api_client import WebApiClient, SdkConfig
+from web_api_client import ApiError, WebApiClient, SdkConfig
 def fake_client(responses):
     calls=[]
     def fetch(url, init):
@@ -114,6 +114,32 @@ def test_typed_endpoint_and_hooks():
 def test_429_retry_after():
     c,calls=fake_client([(429,{"Retry-After":"0"},{}),(200,{},{"ok":1})])
     assert c.profile()=={"ok":1} and len(calls)==2
+def test_429_long_wait_goes_to_the_caller():
+    c,calls=fake_client([(429,{"Retry-After":"30"},{}),(200,{},{"ok":1})])
+    try: c.profile(); raise AssertionError("retried early")
+    except ApiError as e: assert e.status==429 and len(calls)==1
+def test_client_redirect_is_https_or_loopback_ip():
+    for ok in ("https://a.example/cb","http://127.0.0.1:8000/callback","http://[::1]:8000/callback"):
+        WebApiClient.with_user_authorization("cid",ok)
+    for bad in ("http://localhost:8000/callback","http://127.0.0.1.example.com/cb","http://a.example/cb","https:///cb"):
+        try: WebApiClient.with_user_authorization("cid",bad)
+        except ValueError: continue
+        raise AssertionError(bad)
+def test_token_store_needs_no_fchmod():
+    import spotify_auth
+    saved=getattr(os,"fchmod",None)
+    if saved: del os.fchmod              # as on Windows
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            f=os.path.join(d,"t"); spotify_auth.store_tokens_atomic(f,b"new")
+            assert open(f,"rb").read()==b"new" and os.listdir(d)==["t"]
+            if os.name!="nt": assert stat.S_IMODE(os.stat(f).st_mode)==0o600
+    finally:
+        if saved: os.fchmod=saved
+def test_null_spotify_progress_is_zero():
+    from now_playing import normalize
+    t=normalize("spotify",{"item":{"name":"x","duration_ms":None,"artists":[]},"progress_ms":None,"is_playing":True})
+    assert t.progress_ms==0 and t.duration_ms==0
 def test_401_refresh_retry():
     c,calls=fake_client([(401,{},{}),(200,{},{"ok":2})])
     c.tokens=TokenSet(access="old",refresh="r",expires_at=9e18)
