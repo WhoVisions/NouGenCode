@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 const { NouGen3D: F } = createRequire(import.meta.url)('../fx-3d-engine.js');
 
 test('presets named in lane spec exist', () => {
@@ -170,9 +171,20 @@ test('the browser and Python cores put the corners in the same place', async (t)
     scale_x: (p.scale?.x ?? 1) * 100, scale_y: (p.scale?.y ?? 1) * 100, shear_x: tan(p.shear?.x), shear_y: tan(p.shear?.y) }));
   const code = 'import sys,json;sys.path.insert(0,sys.argv[1]);from effect3d import *;'
     + 'print(json.dumps([corners(Effect3D(**a),1280,720) for a in json.loads(sys.argv[2])]))';
-  const dir = decodeURIComponent(new URL('..', import.meta.url).pathname);
-  const run = spawnSync('python3', ['-B', '-c', code, dir, JSON.stringify(args)], { encoding: 'utf8' });
-  if (run.error) return t.skip('needs python3');
+  // fileURLToPath, not .pathname: on Windows .pathname is "/C:/...", which is not a path Python can use.
+  const dir = fileURLToPath(new URL('..', import.meta.url));
+  // NOUGEN_PYTHON names the interpreter (the pytest wrapper passes its own). With it set, a missing
+  // interpreter fails the test. Without it, python3 then python is tried, and only then is this skipped.
+  const named = process.env.NOUGEN_PYTHON;
+  let run = null;
+  for (const exe of named ? [named] : ['python3', 'python']) {
+    const tried = spawnSync(exe, ['-B', '-c', code, dir, JSON.stringify(args)], { encoding: 'utf8' });
+    if (!tried.error) { run = tried; break; }
+  }
+  if (!run) {
+    assert.ok(!named, `NOUGEN_PYTHON=${named} did not start`);
+    return t.skip('needs python3 or python on PATH');
+  }
   assert.equal(run.status, 0, run.stderr);
   JSON.parse(run.stdout).forEach((want, n) => {
     const m = F.matrix4(POSES[n], { height: h });
