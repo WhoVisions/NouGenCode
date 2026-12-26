@@ -22,12 +22,13 @@ class Preset:
     ease_ms: int = 350
     def validate(self):
         if not self.name: raise ValueError("preset name required")
-        if not self.levels or any(l <= 1.0 or l > 8.0 for l in self.levels):
+        # "not (a < l <= b)" also refuses NaN, which every plain comparison lets through.
+        if not self.levels or any(not (1.0 < l <= 8.0) for l in self.levels):
             raise ValueError("levels must be in (1, 8]")
         if list(self.levels) != sorted(self.levels): raise ValueError("levels ascending")
         if not 0 < self.follow_speed <= 1: raise ValueError("follow_speed (0,1]")
         if not 0 <= self.margin < 0.5: raise ValueError("margin [0,0.5)")
-        if self.deadzone_px < 0 or self.ease_ms < 0: raise ValueError("negative")
+        if not self.deadzone_px >= 0 or not self.ease_ms >= 0: raise ValueError("negative")
         return self
 
 PRESETS = {
@@ -52,11 +53,15 @@ class ZoomState:
     @property
     def active(self): return self.level_index >= 0
     def _remember(self): self.scene_memory[self.scene] = self.level_index
+    def _on_screen(self):
+        """The scale the viewer sees now: the last eased frame, else the level in force."""
+        return self.zoom if self._shown is None else self._shown
     def _go(self, i):
-        """Re-target the zoom. The ease starts from what is on screen now."""
-        i = min(i, len(self.preset.levels) - 1)
-        self.zoom_from = self.zoom if self._shown is None else self._shown
-        self.level_index = i; return self
+        """Re-target the zoom. The ease starts from what is on screen now.
+        Until a frame is drawn that is still the start of the ease, so a second
+        re-target before any frame does not start from a level nobody saw."""
+        self.zoom_from = self._shown = self._on_screen()
+        self.level_index = min(i, len(self.preset.levels) - 1); return self
     def zoom_at(self, ms):
         """Eased scale ``ms`` after the last zoom change (smoothstep over ease_ms)."""
         t = 1.0 if self.preset.ease_ms <= 0 else ms / self.preset.ease_ms
@@ -75,9 +80,14 @@ class ZoomState:
         self.frozen = (not self.frozen) if on is None else bool(on); return self
     def load_preset(self, name):
         if name not in PRESETS: raise ValueError(f"unknown preset {name}")
-        before = self.zoom if self._shown is None else self._shown
-        self.preset = PRESETS[name].validate()
-        self._go(self.level_index); self.zoom_from = before
+        new = PRESETS[name].validate()
+        before = self._on_screen()            # read against the preset still in force
+        # Cap the level before anything reads self.zoom against the new, maybe
+        # shorter, level list: the other order raised IndexError and left the
+        # state unusable.
+        self.level_index = min(self.level_index, len(new.levels) - 1)
+        self.preset = new
+        self.zoom_from = self._shown = before
         return self
     def switch_scene(self, scene):
         self._remember(); self.scene = scene
@@ -90,6 +100,11 @@ class ZoomState:
         if not self.active or self.frozen: return self.center
         cx, cy = _clamp(cursor[0],0,1), _clamp(cursor[1],0,1)
         half = 0.5 / self.zoom
+        # Work from the center the viewer sees. After a zoom out the stored
+        # center can sit outside the range transform() clamps to; following
+        # from there moved nothing on screen, or moved while the cursor was
+        # inside the safe box.
+        self.center = (_clamp(self.center[0], half, 1-half), _clamp(self.center[1], half, 1-half))
         # viewport rect in source coords
         left, top = self.center[0]-half, self.center[1]-half
         m = self.preset.margin * (2*half)

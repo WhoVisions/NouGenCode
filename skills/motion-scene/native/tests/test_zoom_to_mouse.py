@@ -94,6 +94,46 @@ def test_bad_presets_and_hotkeys_are_refused():
 if __name__=="__main__": run()
 
 
+def test_a_smaller_preset_caps_the_level_instead_of_raising():
+    # coding has 3 levels, presentation has 2. This call order raised IndexError.
+    s = ZoomState(); s.set_level(2); s.load_preset("presentation")
+    assert s.preset.name == "presentation" and s.level_index == 1 and s.zoom == 2.0
+    assert s.zoom_at(0) == 1.0                             # 3.0x was never drawn
+    s = ZoomState(); s.set_level(2); s.zoom_at(s.preset.ease_ms)   # 3.0x on screen
+    s.load_preset("presentation")
+    assert s.level_index == 1 and s.zoom_from == 3.0 and s.zoom_at(0) == 3.0   # eases down from it
+    assert s.zoom_at(s.preset.ease_ms) == 2.0
+    off = ZoomState(); off.load_preset("presentation")
+    assert off.level_index == -1 and off.zoom == 1.0
+
+
+def test_two_retargets_before_a_frame_ease_from_what_was_shown():
+    s = ZoomState(); s.cycle(); s.cycle()                  # 1.5x was never drawn
+    assert s.zoom == 2.0 and s.zoom_at(0) == 1.0
+    s.zoom_at(s.preset.ease_ms); s.cycle()                 # 2.0x was drawn, then re-target
+    assert s.zoom_at(0) == 2.0
+
+
+def test_follow_starts_from_the_center_on_screen_after_a_zoom_out():
+    s = ZoomState(); s.set_level(2)
+    for _ in range(50): s.follow((1.0, 0.5))
+    assert abs(s.center[0] - (1 - 0.5/3.0)) < 1e-9
+    s.set_level(0)                                          # 1.5x: the center can be 1/3 .. 2/3
+    shown = s.transform(1920, 1080)["crop_x"]
+    s.follow((0.45, 0.5))                                   # inside the safe box
+    assert abs(s.center[0] - 2/3) < 1e-9 and s.transform(1920, 1080)["crop_x"] == shown
+    s.follow((0.0, 0.5))                                    # far left: the picture moves this tick
+    assert s.transform(1920, 1080)["crop_x"] < shown
+
+
+def test_nan_is_not_a_valid_preset_number():
+    nan = float("nan")
+    for bad in (Preset("x", levels=(nan,)), Preset("x", deadzone_px=nan), Preset("x", follow_speed=nan),
+                Preset("x", margin=nan)):
+        try: bad.validate(); raise AssertionError("NaN accepted")
+        except ValueError: pass
+
+
 def test_zoom_to_mouse():
     """pytest entry: the script-style checks above, collected like every other suite."""
     assert run() > 0
