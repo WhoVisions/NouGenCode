@@ -88,7 +88,9 @@ reversed native, no code copied, nothing installed.
   secret never in repr/URL. Overlay A/B: skin variants per viewer.
 - spotify_auth.py: declared redirect receiver (https autoVerify,
   http loopback only), Custom Tabs never WebView, auth/store flavor
-  fallback, PKCE S256 + state, tokens atomic 0600, refresh skew;
+  fallback, PKCE S256 + state, tokens atomic 0600 (on Windows the
+  file takes its folder's access list, so the store stays under the
+  user profile), refresh skew;
   ads preflight vs OpenAPI paths + attribution gate, campaign
   draft-by-default, launch approval + budget cap. No spend automated.
 Tests: test_flags_auth.py 20/20 (suite total 47/47 with now-playing).

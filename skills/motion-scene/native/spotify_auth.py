@@ -82,7 +82,12 @@ class PkceFlow:
     def verifier(self): return self._verifier  # memory only, never persisted
 
 def store_tokens_atomic(path: str, payload: bytes) -> None:
-    """0600, atomic replace, never printed (ads-agentic invariant)."""
+    """Atomic replace, owner-only, never printed (ads-agentic invariant).
+
+    POSIX: the file is created 0600. Windows has no mode bits, so the file
+    takes the access list of its folder: keep the token store under the
+    user's own profile there, never in a shared folder.
+    """
     d = os.path.dirname(path) or "."
     fd, tmp = tempfile.mkstemp(dir=d)
     try:
@@ -100,7 +105,7 @@ class TokenSet:
     refresh: str = field(repr=False, default="")
     expires_at: float = 0.0
     def needs_refresh(self, now: float|None=None, skew_s: float = 60) -> bool:
-        return (now or time.time()) >= self.expires_at - skew_s
+        return (time.time() if now is None else now) >= self.expires_at - skew_s
 
 # --- agentic ads guardrails (draft-by-default, no spend without yes) ---
 @dataclass

@@ -71,8 +71,21 @@ def test_pkce_flow():
 def test_token_store_0600():
     with tempfile.TemporaryDirectory() as d:
         path=os.path.join(d,"t.json"); store_tokens_atomic(path,b"{}")
-        assert stat.S_IMODE(os.stat(path).st_mode)==0o600
-def test_token_refresh_skew(): assert TokenSet(expires_at=1000).needs_refresh(now=950)
+        assert open(path,"rb").read()==b"{}"
+        assert os.listdir(d)==["t.json"]                # no temp file left behind
+        store_tokens_atomic(path,b"[1]")                # replaces in place
+        assert open(path,"rb").read()==b"[1]" and os.listdir(d)==["t.json"]
+        if os.name!="nt":                               # Windows has no mode bits: see the docstring
+            assert stat.S_IMODE(os.stat(path).st_mode)==0o600
+def test_token_store_cleans_up_when_the_write_fails():
+    with tempfile.TemporaryDirectory() as d:
+        try: store_tokens_atomic(os.path.join(d,"t.json"),"not bytes")
+        except TypeError: pass
+        else: raise AssertionError("expected TypeError")
+        assert os.listdir(d)==[]                        # handle closed, temp file removed
+def test_token_refresh_skew():
+    assert TokenSet(expires_at=1000).needs_refresh(now=950)
+    assert not TokenSet(expires_at=1000).needs_refresh(now=0)   # now=0 is a time, not "not given"
 # ads
 def test_preflight():
     spec={"/campaigns":{"post":{}}}
