@@ -6,13 +6,24 @@ extensibility hooks, auto-refresh, typed endpoints, 429 handling.
 Transport injected; no network here.
 """
 from __future__ import annotations
-import time
-from dataclasses import dataclass, field
+import math, time
+from dataclasses import dataclass, field, replace
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable
 from urllib.parse import urlparse
 from spotify_auth import TokenSet, READ_SCOPES
 
 MAX_RETRY_WAIT_S = 5   # longest Retry-After waited out here
+
+def _retry_wait(headers) -> float:
+    """Seconds from Retry-After: a number or an HTTP date, in any letter case. Unreadable means do not retry."""
+    raw = next((v for k, v in dict(headers or {}).items() if str(k).lower() == "retry-after"), None)
+    if raw is None: return 1.0
+    try: wait = float(raw)
+    except (TypeError, ValueError):
+        try: wait = parsedate_to_datetime(str(raw)).timestamp() - time.time()
+        except (TypeError, ValueError): return math.inf
+    return max(0.0, wait) if math.isfinite(wait) else math.inf
 
 @dataclass
 class SdkConfig:
@@ -43,8 +54,8 @@ class WebApiClient:
         # Compare the parsed host: "http://127.0.0.1.example.com" is not loopback.
         # Spotify refuses "localhost"; http is allowed for a loopback IP only.
         if not (p.scheme == "https" and p.hostname
-                or p.scheme == "http" and p.hostname in ("127.0.0.1", "::1")):
-            raise ValueError("redirect must be https or a loopback IP")
+                or p.scheme == "http" and p.hostname in ("127.0.0.1", "::1") and p.port):
+            raise ValueError("redirect must be https, or a loopback IP with a port")
         return cls(client_id, "user_pkce", scopes=tuple(scopes), **kw)
     @classmethod
     def with_client_credentials(cls, client_id, secret, *, server_side: bool, **kw):
@@ -58,7 +69,11 @@ class WebApiClient:
 
     def _ensure_fresh(self):
         if self.tokens.needs_refresh() and self.tokens.refresh and self.refresh_fn:
-            self.tokens = self.refresh_fn(self.tokens)
+            self._refresh()
+    def _refresh(self):
+        new = self.refresh_fn(self.tokens)
+        # Spotify may leave refresh_token out, which means the old one still works.
+        self.tokens = new if new.refresh else replace(new, refresh=self.tokens.refresh)
 
     def request(self, method: str, path: str, params: dict|None=None,
                 _retried: bool=False) -> Any:
@@ -73,14 +88,13 @@ class WebApiClient:
         status, headers, body = self.config.fetch(url, init)
         self.config.after_request(url, init, (status, headers, body))
         if status == 429 and not _retried:
-            try: wait = max(0.0, float(headers.get("Retry-After", 1)))
-            except (TypeError, ValueError): wait = 1.0
+            wait = _retry_wait(headers)
             # Retrying early only gets refused again, so a long wait goes to the caller.
             if wait <= MAX_RETRY_WAIT_S:
                 time.sleep(wait)
                 return self.request(method, path, params, _retried=True)
         if status == 401 and self.tokens.refresh and self.refresh_fn and not _retried:
-            self.tokens = self.refresh_fn(self.tokens)
+            self._refresh()
             return self.request(method, path, params, _retried=True)
         try:
             self.config.validator(status, body)

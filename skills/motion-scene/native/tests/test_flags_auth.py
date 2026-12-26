@@ -86,11 +86,6 @@ def test_campaign_draft_gate():
     try: CampaignDraft("X",999,targeting={"a":1}).launch(True,200); raise AssertionError()
     except ValueError: pass
 
-if __name__=="__main__":
-    fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
-    for f in fns: f()
-    print(f"{len(fns)}/{len(fns)} passed")
-
 # --- web-api-ts-sdk amendment ---
 from web_api_client import ApiError, WebApiClient, SdkConfig
 def fake_client(responses):
@@ -238,3 +233,64 @@ def test_loopback_redirect_follows_spotify_rules():
                 lambda: RedirectReceiver("http", "127.0.0.1", port=0)):
         try: bad(); raise AssertionError("accepted")
         except ValueError: pass
+
+
+def test_resolver_url_checks_the_real_host():
+    from feature_flags import ProviderConfig
+    for ok in ("https://r.example","http://127.0.0.1:8080","http://localhost:8080","http://[::1]:8080"):
+        ProviderConfig(resolve_base_url=ok)
+    for bad in ("http://127.0.0.1.evil.example","http://localhost.evil.example","http://127.0.0.1@evil.example",
+                "http://localhostevil.example:8080","https://","http://evil.example"):
+        try: ProviderConfig(resolve_base_url=bad)
+        except ValueError: continue
+        raise AssertionError(bad)
+def test_provider_log_drops_every_credential_field():
+    from feature_flags import ProviderConfig
+    out=ProviderConfig().log("info","x",access_token="a",refresh_token="b",Authorization="c",password="d",client_secret="e",status=200)
+    assert out=={"status":200}
+def test_csp_custom_base_cannot_add_directives():
+    from feature_flags import csp_connect_src
+    assert csp_connect_src(custom_base="https://a.example:8443/v1/").endswith(" https://a.example:8443/v1")
+    for bad in ("https://a.example; script-src *","https://a.example *","https://a.example\nx","http://a.example"):
+        try: csp_connect_src(custom_base=bad)
+        except ValueError: continue
+        raise AssertionError(bad)
+def test_bundle_reason_by_name_or_value():
+    from feature_flags import FlagBundle, Reason
+    for raw,want in (("TARGETING",Reason.TARGETING),("TARGETING_MATCH",Reason.TARGETING),("SPLIT",Reason.SPLIT),("odd",Reason.DEFAULT),(None,Reason.DEFAULT)):
+        assert FlagBundle({"f":{"value":1,"reason":raw}}).evaluate("f",0).reason is want
+def test_loopback_redirect_needs_a_port():
+    try: WebApiClient.with_user_authorization("cid","http://127.0.0.1/callback")
+    except ValueError: return
+    raise AssertionError("no port accepted")
+def _client(replies):
+    calls=[]
+    def fetch(url,init): calls.append(url); return replies[len(calls)-1]
+    return WebApiClient("cid","access_token",config=SdkConfig(fetch=fetch)),calls
+def test_retry_after_any_case_or_a_date():
+    import time
+    from email.utils import formatdate
+    for h in ({"retry-after":"30"},{"Retry-After":formatdate(time.time()+60,usegmt=True)},{"Retry-After":"soon"},{"Retry-After":"nan"}):
+        c,calls=_client([(429,h,{}),(200,{},{"ok":1})])
+        try: c.profile()
+        except ApiError as e: assert e.status==429 and len(calls)==1; continue
+        raise AssertionError(h)
+def test_refresh_token_survives_a_reply_without_one():
+    import time
+    from spotify_auth import TokenSet
+    c,_=_client([(200,{},{})])
+    c.tokens=TokenSet("a","keep",0); c.refresh_fn=lambda t: TokenSet("b","",time.time()+3600)
+    c.profile(); assert (c.tokens.access,c.tokens.refresh)==("b","keep")
+def test_budget_cap_refuses_nan():
+    from spotify_auth import CampaignDraft
+    nan=float("nan")
+    for budget,cap in ((nan,10),(5,nan),(float("inf"),float("inf"))):
+        try: CampaignDraft("n",budget,targeting={"a":1}).launch(True,cap)
+        except ValueError: continue
+        raise AssertionError((budget,cap))
+
+
+if __name__=="__main__":
+    fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
+    for f in fns: f()
+    print(f"{len(fns)}/{len(fns)} passed")

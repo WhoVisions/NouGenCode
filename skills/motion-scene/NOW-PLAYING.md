@@ -26,7 +26,8 @@ not URL string surgery; CSS skinning; 1200×350 default, scales.
 - YouTube Music: local companion bridge payload, no third-party account
   link. Apple Music: MusicKit user token server-side only.
 - Progress interpolated locally between polls (freeze on pause, clamp at
-  duration); poll backoff on failure, slow-poll idle, fast-poll near end.
+  duration); poll backoff on failure (hidden after three misses),
+  slow-poll idle, fast-poll near end.
 - Track text via `textContent` (no HTML injection from metadata); art
   https-only; empty title refused — no fake track.
 - Skins: `tactical` (neon HUD, PR #49 palette) and `hero` (overlay PR #48

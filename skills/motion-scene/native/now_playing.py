@@ -129,6 +129,7 @@ def pkce_pair(verifier: str | None = None) -> tuple[str,str]:
 def authorize_params(provider: str, client_id: str, redirect_uri: str,
                      allowlist: tuple[str,...], state: str, challenge: str) -> dict:
     """No client_secret anywhere client-side. Exact redirect match only."""
+    if isinstance(allowlist, str): allowlist = (allowlist,)   # "in" on text would match any part of it
     if redirect_uri not in allowlist: raise ValueError("redirect not allowlisted")
     if len(state) < 16: raise ValueError("state too short")
     return {"response_type":"code","client_id":client_id,
@@ -238,13 +239,17 @@ def demo_track() -> Track:
     return Track("spotify","DEMO — no account connected","NouGen",
                  duration_ms=180000, progress_ms=42000).validate()
 
+_MINI_CSS = ("#np{gap:12px;padding:12px}img{width:96px;height:96px}#t{font-size:28px}#a{font-size:20px}"
+             "#src{font-size:12px}#meta,#times{font-size:14px}#bar{height:6px;margin-top:8px}")
+
 def render_html(spec: WidgetSpec, endpoint: str = "/now-playing/state") -> str:
     """Self-contained OBS browser source. Polls OUR endpoint (widget token
     header/cookie server-side session), never provider APIs, never secrets.
     Deterministic; all track text inserted via textContent in JS."""
     spec.validate()
     cfg = json.dumps({"endpoint":endpoint,"poll":spec.poll_ms,
-                      "hideArt":spec.hide_art,"autoHide":spec.auto_hide_s}).replace("<", "\\u003c")
+                      "autoHide":spec.auto_hide_s,"badges":spec.show_badges,
+                      "times":spec.show_times,"upNext":spec.show_up_next}).replace("<", "\\u003c")
     # ^ inline-script safe: an endpoint containing "</script>" cannot end the tag early.
     accent = "#39FF14" if spec.skin=="tactical" else "#FFD24A"
     return f"""<!doctype html><meta charset=utf-8><title>Now Playing</title>
@@ -264,32 +269,42 @@ def render_html(spec: WidgetSpec, endpoint: str = "/now-playing/state") -> str:
 @keyframes eq{{from{{transform:scaleY(.3)}}to{{transform:scaleY(1)}}}}
 .marquee{{white-space:nowrap;overflow:hidden;animation:mq 9s linear infinite alternate}}
 @keyframes mq{{from{{text-indent:0}}to{{text-indent:-35%}}}}
-@media (prefers-reduced-motion:reduce){{.eq i,.marquee{{animation:none}}}}</style>
+@media (prefers-reduced-motion:reduce){{.eq i,.marquee{{animation:none}}}}
+{_MINI_CSS if spec.skin=="mini" else ""}</style>
 <div id=np>{'' if spec.hide_art else '<img id=art alt="">'}
 <div style=flex:1><div><span id=src>NOW PLAYING</span><span class=eq><i></i><i></i><i></i></span></div><div id=t></div><div id=a></div><div id=meta></div><div id=times></div>
 <div id=bar><div id=fill></div></div></div></div>
-<script>const C={cfg};let cur=null,shown=0;
-async function tick(){{try{{const r=await fetch(C.endpoint,{{credentials:'same-origin'}});
-cur=r.ok?await r.json():null}}catch(e){{cur=null}}
-const el=document.getElementById('np');
-if(!cur||!cur.title){{el.classList.remove('on');shown=0;return}}
-if(el.dataset.k!==cur.title+cur.artist){{shown=Date.now();
-el.dataset.k=cur.title+cur.artist;
-document.getElementById('t').textContent=cur.title;
-document.getElementById('a').textContent=cur.artist;
-document.getElementById('src').textContent='NOW PLAYING · '+cur.provider.replace('_',' ').toUpperCase();
-document.getElementById('t').classList.toggle('marquee',cur.title.length>28);
-const bd=[];if(cur.explicit)bd.push('E');if(cur.shuffle)bd.push('SHUFFLE');
+<script>const C={cfg};let cur=null,shown=0,miss=0;
+const $=id=>document.getElementById(id);
+function draw(){{const el=$('np');if(!cur)return;
+el.classList.toggle('on',!(C.autoHide&&(Date.now()-shown)/1000>=C.autoHide));
+const fmt=ms=>{{const s=Math.floor(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}};
+let prog=cur.progress_ms+(cur.playing?Math.max(0,Date.now()-cur.fetched_at_ms):0);
+if(cur.duration_ms)prog=Math.min(prog,cur.duration_ms);
+$('times').textContent=C.times&&cur.duration_ms?fmt(prog)+' / -'+fmt(cur.duration_ms-prog):'';
+$('fill').style.width=cur.duration_ms?100*prog/cur.duration_ms+'%':'0%'}}
+function hide(){{cur=null;const el=$('np');el.classList.remove('on');delete el.dataset.k}}
+function show(){{const el=$('np'),k=cur.title+'|'+cur.artist;
+if(el.dataset.k!==k){{shown=Date.now();el.dataset.k=k;
+$('t').textContent=cur.title;$('a').textContent=cur.artist;
+$('t').classList.toggle('marquee',cur.title.length>28)}}
+$('src').textContent='NOW PLAYING · '+cur.provider.replace('_',' ').toUpperCase();
+const bd=[];if(C.badges){{if(cur.explicit)bd.push('E');if(cur.shuffle)bd.push('SHUFFLE');
 if(cur.repeat&&cur.repeat!=='off')bd.push('REPEAT '+cur.repeat.toUpperCase());
 if(cur.liked)bd.push('LIKED');if(cur.context)bd.push(cur.context.toUpperCase());
-if(cur.device)bd.push(cur.device);if(cur.up_next)bd.push('NEXT: '+cur.up_next);
-document.getElementById('meta').textContent=bd.join(' · ');
+if(cur.device)bd.push(cur.device)}}if(C.upNext&&cur.up_next)bd.push('NEXT: '+cur.up_next);
+$('meta').textContent=bd.join(' · ');
 el.classList.toggle('paused',!cur.playing);
-const art=document.getElementById('art');if(art&&cur.art_url)art.src=cur.art_url}}
-el.classList.toggle('on',!(C.autoHide&&(Date.now()-shown)/1000>=C.autoHide));
-const fmt=ms=>{{ms=Math.max(0,ms);const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}};
-const prog=cur.progress_ms+(cur.playing?Date.now()-cur.fetched_at_ms:0);
-document.getElementById('times').textContent=cur.duration_ms?fmt(prog)+' / -'+fmt(cur.duration_ms-prog):'';
-if(cur.duration_ms)document.getElementById('fill').style.width=
- Math.min(100,100*(cur.progress_ms+(cur.playing?Date.now()-cur.fetched_at_ms:0))/cur.duration_ms)+'%'}}
-setInterval(tick,C.poll);tick();</script>"""
+const art=$('art');if(art&&(art.dataset.u||'')!==(cur.art_url||'')){{art.dataset.u=cur.art_url||'';
+if(cur.art_url)art.src=cur.art_url;else art.removeAttribute('src');art.style.visibility=cur.art_url?'':'hidden'}}
+draw()}}
+async function tick(){{let next=C.poll;
+try{{const r=await fetch(C.endpoint,{{credentials:'same-origin'}});if(!r.ok)throw new Error(r.status);
+const s=r.status===204?null:await r.json();miss=0;
+if(s&&s.title){{cur=s;show();
+const left=s.playing&&s.duration_ms?s.duration_ms-s.progress_ms:0;
+if(left>0)next=Math.max(1000,Math.min(next,left+300))}}
+else{{hide();next=C.poll*2}}}}
+catch(e){{miss++;if(miss>=3)hide();next=Math.min(60000,C.poll*2**Math.min(miss,5))}}
+setTimeout(tick,next)}}
+setInterval(draw,500);tick();</script>"""

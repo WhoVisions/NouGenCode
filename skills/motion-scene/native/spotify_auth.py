@@ -7,6 +7,7 @@ fallback, PKCE S256, tokens 0600 atomic, refresh-before-call.
 Ads: OpenAPI preflight, attribution gate, draft-by-default, spend gate.
 """
 from __future__ import annotations
+import math
 import base64, hashlib, os, secrets, tempfile, time
 from dataclasses import dataclass, field
 from urllib.parse import urlencode, urlparse
@@ -124,7 +125,8 @@ class CampaignDraft:
     status: str = "draft"               # staged, never auto-launched
     def launch(self, approved: bool, budget_cap: float):
         if not approved: raise PermissionError("launch needs explicit approval")
-        if self.daily_budget <= 0 or self.daily_budget > budget_cap:
+        if not (math.isfinite(self.daily_budget) and math.isfinite(budget_cap)) \
+                or self.daily_budget <= 0 or self.daily_budget > budget_cap:
             raise ValueError("budget outside cap")
         if not self.targeting: raise ValueError("targeting required")
         self.status = "launched"; return self

@@ -6,10 +6,20 @@ OpenFeature-shaped: typed details, evaluation context, provider cache.
 Secret is held only for a future resolver wiring; never repr/logged/URL.
 """
 from __future__ import annotations
+from urllib.parse import urlparse
 import hashlib, time, uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable
+
+_PRIVATE_FIELDS = ("secret","token","password","authorization","api_key","apikey","cookie","context","targeting_key")
+
+def _check_resolver_url(u: str) -> None:
+    """https, or http to this machine. Compares the parsed host: "http://127.0.0.1.example.com" is elsewhere."""
+    p = urlparse(u)
+    if p.username is not None or p.password is not None or not p.hostname \
+            or not (p.scheme == "https" or p.scheme == "http" and p.hostname in ("127.0.0.1", "::1", "localhost")):
+        raise ValueError("resolve_base_url must be https or loopback")
 
 class Reason(str, Enum):
     TARGETING="TARGETING_MATCH"; SPLIT="SPLIT"; DEFAULT="DEFAULT"
@@ -77,9 +87,7 @@ class FlagProvider:
     def __post_init__(self):
         if self.resolve_base_url:
             u = self.resolve_base_url.rstrip("/")
-            if not (u.startswith("https://") or u.startswith("http://127.0.0.1")
-                    or u.startswith("http://localhost")):
-                raise ValueError("resolve_base_url must be https or loopback")
+            _check_resolver_url(u)
             self.resolve_base_url = u
     @property
     def resolve_url(self): return f"{self.resolve_base_url}/v1/flags:resolve" if self.resolve_base_url else None
@@ -121,7 +129,8 @@ class FlagProvider:
 
     def activate_stored(self): self._active = dict(self._stored); return self
 
-    def evaluate(self, name: str, default: Any, expected: type|None=None) -> Details:
+    def evaluate(self, name: str, default: Any, expected: type|None=None,
+                 context: dict|None=None) -> Details:
         """name may be flag or flag.property.path (struct dot-notation)."""
         base, _, path = name.partition(".")
         if not self.ready:
@@ -131,19 +140,19 @@ class FlagProvider:
             return Details(name, default, reason=Reason.ERROR, error="flag not found")
         if not flag.enabled:
             return Details(name, default, reason=Reason.DISABLED)
+        ctx = self._context if context is None else context
         for k, req in flag.targeting.items():
-            if self._context.get(k) != req:
+            if ctx.get(k) != req:
                 return Details(name, default, reason=Reason.DEFAULT)
-        tk = str(self._context.get("targeting_key")
-                 or self._context.get(self.visitor_id_key) or "anonymous")
+        tk = str(ctx.get("targeting_key") or ctx.get(self.visitor_id_key) or "anonymous")
         variant = pick_variant(flag, tk)
         value = flag.variants.get(variant)
         try:
             if path: value = dig(value, path)
         except KeyError:
             return Details(name, default, variant, Reason.ERROR, "property not found")
-        if expected is not None and not isinstance(value, expected) \
-                or (expected is bool) != isinstance(value, bool) and expected in (int, float):
+        if expected is not None and (not isinstance(value, expected)
+                                     or isinstance(value, bool) and expected is not bool):
             return Details(name, default, variant, Reason.ERROR, "type mismatch")
         reason = Reason.SPLIT if flag.weights else Reason.TARGETING
         self._apply(base, variant, tk)
@@ -212,14 +221,11 @@ class FlagClient:
     def _eval(self, name, default, context=None, expected=None):
         p=self.provider
         if context is not None:
-            saved=p._context
-            merged=dict(saved); merged.update(context.as_dict() if isinstance(context,EvaluationContext) else dict(context))
-            p._context=merged
-            try: return p.evaluate(name, default, expected)
-            finally: p._context=saved
+            merged=dict(p._context); merged.update(context.as_dict() if isinstance(context,EvaluationContext) else dict(context))
+            return p.evaluate(name, default, expected, merged)   # the shared context is never touched
         return p.evaluate(name, default, expected)
-    def get_details(self, name, default, context=None):
-        exp=type(default) if default is not None else None
+    def get_details(self, name, default, context=None, expected=None):
+        exp=expected or (type(default) if default is not None else None)
         d=self._eval(name, default, context, exp)
         code=None
         if d.error=="flag not found": code=ErrorCode.FLAG_NOT_FOUND
@@ -236,8 +242,7 @@ class FlagClient:
     def get_int_details(self, name, default=0, context=None):
         return self.get_details(name, int(default), context)
     def get_float_details(self, name, default=0.0, context=None):
-        d=self._eval(name, float(default), context, (int,float))
-        return d
+        return self.get_details(name, float(default), context, (int,float))
     def get_object_details(self, name, default=None, context=None):
         return self.get_details(name, dict(default or {}), context)
 
@@ -276,9 +281,7 @@ class ProviderConfig:
             raise ValueError("timeout_ms must be 100..30000")
         if self.resolve_base_url:
             u=self.resolve_base_url.rstrip("/")
-            if not (u.startswith("https://") or u.startswith("http://127.0.0.1")
-                    or u.startswith("http://localhost")):
-                raise ValueError("resolve_base_url must be https or loopback")
+            _check_resolver_url(u)
             self.resolve_base_url=u
     @property
     def resolve_url(self):
@@ -286,7 +289,7 @@ class ProviderConfig:
     def log(self, level: str, event: str, **fields):
         """Structured log; secret/context-shaped fields dropped."""
         safe={k:v for k,v in fields.items()
-              if k.lower() not in ("secret","client_secret","api_key","token","context","targeting_key")}
+              if not any(w in k.lower().replace("-","_") for w in _PRIVATE_FIELDS)}
         if self.logger is not None:
             getattr(self.logger, level, self.logger.info)(f"{event} {safe}")
         return safe
@@ -347,6 +350,12 @@ def mcp_call_allowed(server: str, write: bool, approved: bool=False) -> bool:
     if server=="docs" and write: return False
     return approved if write else True
 
+def _reason(raw: Any) -> Reason:
+    """Accept a reason by name ("TARGETING") or by value ("TARGETING_MATCH")."""
+    if raw in Reason.__members__: return Reason[raw]
+    try: return Reason(raw)
+    except ValueError: return Reason.DEFAULT
+
 @dataclass(frozen=True)
 class FlagBundle:
     """Plain-JSON resolved bundle; evaluate is pure, secret-free."""
@@ -365,8 +374,7 @@ class FlagBundle:
                 and not (isinstance(value,(int,float)) and isinstance(default,(int,float))
                          and not isinstance(value,bool) and not isinstance(default,bool)):
             return Details(name,default,entry.get("variant"),Reason.ERROR,ErrorCode.TYPE_MISMATCH.value)
-        return Details(name,value,entry.get("variant"),
-                       Reason(entry.get("reason","DEFAULT")) if entry.get("reason") in Reason.__members__ else Reason.DEFAULT)
+        return Details(name,value,entry.get("variant"),_reason(entry.get("reason","DEFAULT")))
     def should_apply(self, name: str) -> bool:
         return bool(self.flags.get(name.partition(".")[0],{}).get("should_apply"))
 
@@ -374,7 +382,9 @@ def csp_connect_src(region: str="GLOBAL", custom_base: str|None=None) -> str:
     normalize_region(region)  # validates; raises on an unknown region
     hosts=["'self'","https://*.confidence.dev"]
     if custom_base:
-        if not custom_base.startswith("https://"): raise ValueError("custom base must be https")
+        # One plain https origin or path: a space or ";" would add sources or directives of its own.
+        if not _re.fullmatch(r"https://(\*\.)?[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?", custom_base):
+            raise ValueError("custom base must be https")
         hosts.append(custom_base.rstrip("/"))
     return "connect-src "+" ".join(hosts)
 def provider_secret_gate(environment: str, has_secret: bool) -> bool:

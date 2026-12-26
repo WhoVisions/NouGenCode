@@ -111,12 +111,62 @@ def test_rank_devices():
 def test_mini_skin():
     assert render_html(WidgetSpec(skin="mini",width=640,height=200))
 
+def test_render_html_endpoint_cannot_break_out_of_script():
+    html = render_html(WidgetSpec(), endpoint='/np</script><script>alert(1)</script>')
+    assert '</script><script>alert(1)' not in html
+
+
+def test_redirect_allowlist_given_as_text_is_exact():
+    st="s"*16
+    assert authorize_params("spotify","c","https://ok/cb","https://ok/cb",st,"x")["redirect_uri"]=="https://ok/cb"
+    for bad in ("","/cb","https://ok"):
+        try: authorize_params("spotify","c",bad,"https://ok/cb",st,"x")
+        except ValueError: continue
+        raise AssertionError(bad)
+
+_STUB = r"""
+const els={};
+for(const i of ['np','t','a','src','meta','times','fill','art']){const e={dataset:{},style:{},textContent:'',src:'',cl:new Set(),
+ removeAttribute(k){this[k]=''}};els[i]=e;
+ e.classList={add:c=>e.cl.add(c),remove:c=>e.cl.delete(c),toggle:(c,on)=>on?e.cl.add(c):e.cl.delete(c)}}
+let now=1e6,timers=[],reply;Date.now=()=>now;
+globalThis.document={getElementById:i=>els[i]};
+globalThis.setTimeout=(f,ms)=>{timers.push([f,ms])};globalThis.setInterval=()=>0;
+globalThis.fetch=async()=>{if(reply==='down')throw new Error('down');return {ok:true,status:200,json:async()=>reply}};
+const T=o=>({provider:'spotify',title:'A',artist:'B',playing:true,progress_ms:1000,duration_ms:200000,fetched_at_ms:now,art_url:'https://x/a.png',...o});
+const step=async r=>{reply=r;const [f]=timers.pop();await f();return timers[timers.length-1][1]};
+const must=(c,m)=>{if(!c){console.error('FAILED: '+m);process.exit(1)}};
+"""
+_CHECKS = r"""
+(async()=>{await new Promise(r=>setImmediate(r));
+ must(els.np.cl.has('on')&&!els.np.cl.has('paused'),'shows a playing track');
+ await step(T({playing:false,shuffle:true}));
+ must(els.np.cl.has('paused'),'pause mid-track');must(els.meta.textContent.includes('SHUFFLE'),'badges mid-track');
+ await step(T({title:'C',art_url:''}));must(!els.art.src&&els.art.style.visibility==='hidden','no old art');
+ const d1=await step('down');must(els.np.cl.has('on'),'one miss keeps it up');
+ const d2=await step('down');must(d2>d1&&d1>C.poll,'backs off');
+ await step('down');must(!els.np.cl.has('on'),'three misses hide it');
+ await step(T({title:'C'}));must(els.np.cl.has('on'),'comes back');
+ now+=6000;await step(T({title:'C'}));must(!els.np.cl.has('on'),'auto-hide');
+ await step({title:''});await step(T({title:'C'}));must(els.np.cl.has('on'),'same track again after a stop');
+ must(await step(T({title:'C',progress_ms:198500}))<C.poll,'polls sooner near the end');
+ console.log('ok')})();
+"""
+def test_overlay_script_behaviour():
+    import re, shutil, subprocess
+    node=shutil.which("node")
+    if not node:
+        import unittest; raise unittest.SkipTest("node not installed")
+    js=re.search(r"<script>(.*)</script>", render_html(WidgetSpec(auto_hide_s=5)), re.S).group(1)
+    r=subprocess.run([node,"-e",_STUB+"reply=T({});\n"+js+_CHECKS],capture_output=True,text=True,timeout=30)
+    assert r.returncode==0 and r.stdout.strip()=="ok", r.stderr[-600:]
+def test_mini_skin_and_show_flags_do_something():
+    assert "width:96px" in render_html(WidgetSpec(skin="mini")) and "width:96px" not in render_html(WidgetSpec())
+    h=render_html(WidgetSpec(show_badges=False,show_times=False,show_up_next=False))
+    assert '"badges": false' in h and '"times": false' in h and '"upNext": false' in h
+
+
 if __name__=="__main__":
     fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()
     print(f"{len(fns)}/{len(fns)} passed")
-
-
-def test_render_html_endpoint_cannot_break_out_of_script():
-    html = render_html(WidgetSpec(), endpoint='/np</script><script>alert(1)</script>')
-    assert '</script><script>alert(1)' not in html
