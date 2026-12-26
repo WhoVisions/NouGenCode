@@ -56,3 +56,7 @@ in the module docstring) and applies the returned plan — `apply_plan` is
 the reference implementation for snapshot hosts. This module touches no
 clipboard, no OBS state, no network; file I/O happens only in the
 explicit `save_json` / `load_json` helpers.
+
+Copying script settings leaves out values that look like stored credentials and
+lists them in `secrets_omitted`. A script already in the target is overwritten
+only by `replace`, or when that one script's settings are what you paste.

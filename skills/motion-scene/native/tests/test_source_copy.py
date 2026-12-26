@@ -296,5 +296,92 @@ class VendorDiagTests(unittest.TestCase):
         self.assertEqual(sc.unique_name("A", {"A", "A (1)"}), "A (2)")
 
 
+class PasteSafetyTests(unittest.TestCase):
+    def test_a_rename_never_takes_another_incoming_name(self):
+        src = {"scenes": {"S": {"name": "S", "items": [{"source": "A"}, {"source": "A (1)"}]}},
+               "sources": {n: {"name": n, "type": "color", "settings": {"n": n}} for n in ("A", "A (1)")}}
+        target = {"scenes": {}, "sources": {"A": {"name": "A", "type": "mine"}}}
+        plan = sc.plan_paste(sc.copy_scene(src, "S"), target)
+        names = [n["name"] for n in plan["creates"]]
+        self.assertEqual(sorted(names), ["A (1)", "A (2)", "S"])
+        out = sc.apply_plan(target, plan)
+        self.assertEqual([out["sources"][i["source"]]["settings"]["n"] for i in out["scenes"]["S"]["items"]],
+                         ["A", "A (1)"])
+
+    def test_only_real_references_are_renamed(self):
+        c = collection()
+        c["sources"]["Cam"]["filters"] = [
+            {"name": "Cam", "type": "duck", "settings": {"source": "Cam", "target": {"x": 1}, "input": "Cam", "label": "Cam"}}]
+        out = sc.apply_plan(c, sc.plan_paste(sc.copy_scene(c, "Hold"), c))
+        flt = out["sources"]["Cam (1)"]["filters"][0]
+        self.assertEqual(flt["name"], "Cam")
+        self.assertEqual(flt["settings"], {"source": "Cam (1)", "target": {"x": 1}, "input": "Cam", "label": "Cam"})
+        self.assertEqual(out["scenes"]["Hold (1)"]["items"][0]["source"], "Cam (1)")
+        self.assertEqual(sc.diagnostics(out), [])
+        sc.plan_paste(sc.copy_scene(c, "Hold"), {})  # an object under "target" is fine
+
+    def test_malformed_payloads_always_raise_source_copy_error(self):
+        good = sc.copy_scene(collection(), "Hold")
+        bad = [{"payload": None}, {"payload": []}, {"payload": {"items": {}}}, {"payload": {"items": [1]}},
+               {"payload": {"filters": "x"}}, {"name": ["x"]}, {"dependencies": 5}, {"dependencies": [{}]},
+               {"dependencies": ["Cam", "Cam"]}, {"dependencies": ["Hold"]}, {"dependency_payloads": []},
+               {"dependency_payloads": {"Cam": 1}}, {"dependency_payloads": {"Cam": {"kind": "source"}}},
+               {"dependency_payloads": {"Cam": {"kind": "x", "payload": {}}}}, {"scripts": []},
+               {"placements": [1]}, {"kind": {}}]
+        for change in bad:
+            with self.assertRaises(sc.SourceCopyError, msg=change): sc.plan_paste({**good, **change}, {})
+        with self.assertRaises(sc.SourceCopyError): sc.from_clipboard_text("[" * 200000)
+        for request in ("get_scene", "get_source", "add_scene", "add_source"):
+            with self.assertRaises(sc.SourceCopyError): sc.handle_vendor_request(collection(), request)
+
+    def test_scripts_are_only_overwritten_when_asked(self):
+        c = collection(); target = {"scripts": {"lower.py": {"settings": {"text": "mine"}}}}
+        scene = sc.copy_scene(c, "Hold", include_scripts=True)
+        one = sc.copy_script_settings(c, "lower.py")
+        def text(env, how):
+            return sc.apply_plan(target, sc.plan_paste(env, target, collision=how))["scripts"]["lower.py"]["settings"]["text"]
+        for env in (scene, one):
+            with self.assertRaises(sc.SourceCopyError): text(env, "fail")
+            self.assertEqual((text(env, "reuse"), text(env, "replace")), ("mine", "hi"))
+        self.assertEqual((text(scene, "rename"), text(one, "rename")), ("mine", "hi"))
+
+    def test_stored_credentials_never_reach_the_clipboard(self):
+        c = collection()
+        c["scripts"]["lower.py"]["settings"].update({"api_key": "k1", "nested": [{"Password": "k2"}], "hotkey": "F1"})
+        c["scripts"]["other.py"] = {"settings": {"auth_token": "k3"}}
+        for env in (sc.copy_scene(c, "Hold", include_scripts=True), sc.copy_script_settings(c, "lower.py")):
+            text = sc.to_clipboard_text(env)
+            self.assertFalse([k for k in ("k1", "k2", "k3") if f'"{k}"' in text]); self.assertIn("F1", text)
+            self.assertIn("lower.py.settings.api_key", env["secrets_omitted"])
+            self.assertTrue(any("api_key" in w for w in sc.plan_paste(env, {})["warnings"]))
+        self.assertEqual(list(sc.copy_scene(c, "Hold", include_scripts=["other.py"])["scripts"]), ["other.py"])
+
+    def test_replace_across_kinds_leaves_one_node(self):
+        target = {"sources": {"Hold": {"name": "Hold", "type": "color"}}}
+        out = sc.apply_plan(target, sc.plan_paste(sc.copy_scene(collection(), "Hold"), target, collision="replace"))
+        self.assertNotIn("Hold", out["sources"]); self.assertEqual(sc.diagnostics(out), [])
+
+    def test_filter_reuse_keeps_and_replace_holds_its_place(self):
+        env = sc.copy_filter(collection(), "Cam", "Blur")
+        rows = [{"name": "Blur", "mine": 1}, {"name": "Last"}]
+        target = {"sources": {"T": {"name": "T", "filters": rows}}}
+        def land(how):
+            return sc.apply_plan(target, sc.plan_paste(env, target, collision=how, target_owner="T"))["sources"]["T"]["filters"]
+        self.assertEqual(land("reuse"), rows)
+        self.assertEqual([f["name"] for f in land("replace")], ["Blur", "Last"])
+        self.assertNotIn("mine", land("replace")[0])
+
+    def test_a_group_brings_its_children_and_placements(self):
+        plan = sc.plan_paste(sc.copy_source(collection(), "Grp"), {})
+        out = sc.apply_plan({}, plan)
+        self.assertEqual(sorted(out["sources"]), ["Cam", "Grp"]); self.assertEqual(sc.diagnostics(out), [])
+        self.assertEqual([p["scene"] for p in plan["placements"]], ["Hold"])
+
+    def test_path_repair_stays_in_the_load_folder(self):
+        for path in ("../../etc/hosts", "a/../../../etc/hosts", "..\\..\\x.png"):
+            for c in sc.path_repair_candidates(path, "/load"):
+                self.assertTrue(c.startswith("/load/") and ".." not in c, c)
+
+
 if __name__ == "__main__":
     unittest.main()

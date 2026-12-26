@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 
 FORMAT = "nougen-source-copy"
@@ -54,6 +55,12 @@ VENDOR_REQUESTS = ("version", "get_current_scene", "get_scene", "add_scene",
                    "get_source", "add_source")
 REFERENCE_FIELDS = ("source", "source_name", "scene", "scene_name",
                     "group", "target", "input")
+# Inside settings only these are names of scenes or sources; "target", "input"
+# and "group" there are usually something else.
+SETTINGS_REFERENCES = ("source", "source_name", "scene", "scene_name")
+_SECRET_KEY = re.compile(
+    r"pass(word|wd|phrase)?$|secret|token|credential|authorization|"
+    r"(api|stream|private|access|auth)[-_ ]?key|^key$", re.I)
 PATH_FIELDS = ("file", "path", "image", "media", "local_file", "url_file",
                "font_file", "script_path")
 TRANSFORM_FIELDS = ("pos", "rot", "scale", "crop", "alignment", "bounds",
@@ -95,6 +102,52 @@ def _envelope(kind, name, payload, dependencies=(), extra=None):
     return env
 
 
+def _without_secrets(node, where, omitted):
+    """Copy of ``node`` minus keys that look like stored credentials."""
+    if isinstance(node, dict):
+        out = {}
+        for key, value in node.items():
+            if _SECRET_KEY.search(str(key)):
+                omitted.append(f"{where}.{key}")
+            else:
+                out[key] = _without_secrets(value, f"{where}.{key}", omitted)
+        return out
+    if isinstance(node, list):
+        return [_without_secrets(v, where, omitted) for v in node]
+    return node
+
+
+def _check_node(node, what):
+    """A scene or source body: a dict whose items and filters are dict lists."""
+    if not isinstance(node, dict):
+        raise SourceCopyError(f"{what} is not an object")
+    for key in ("items", "filters"):
+        rows = node.get(key, [])
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise SourceCopyError(f"{what}: {key} must be a list of objects")
+
+
+def _check_extras(env):
+    deps = env.get("dependencies", [])
+    if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
+        raise SourceCopyError("dependencies must be a list of names")
+    if len(set(deps)) != len(deps) or env["name"] in deps:
+        raise SourceCopyError("dependencies repeat a name")
+    payloads = env.get("dependency_payloads", {})
+    if not isinstance(payloads, dict):
+        raise SourceCopyError("dependency_payloads must be an object")
+    for name, dep in payloads.items():
+        if not isinstance(dep, dict) or dep.get("kind") not in ("scene", "source"):
+            raise SourceCopyError(f"dependency {name!r} has no valid kind")
+        _check_node(dep.get("payload"), f"dependency {name!r}")
+    if not isinstance(env.get("scripts", {}), dict):
+        raise SourceCopyError("scripts must be an object")
+    places = env.get("placements", [])
+    if not isinstance(places, list) or not all(
+            isinstance(p, dict) and isinstance(p.get("item"), dict) for p in places):
+        raise SourceCopyError("placements must be a list of scene items")
+
+
 def validate_envelope(env, expect_kind=None):
     if not isinstance(env, dict):
         raise SourceCopyError("payload is not a JSON object")
@@ -107,10 +160,12 @@ def validate_envelope(env, expect_kind=None):
     if expect_kind and env["kind"] != expect_kind:
         raise SourceCopyError(
             f"expected a {expect_kind} payload, got {env['kind']}")
-    if not env.get("name"):
+    if not isinstance(env.get("name"), str) or not env["name"]:
         raise SourceCopyError("payload has no name")
     if "payload" not in env:
         raise SourceCopyError("payload body missing")
+    _check_node(env["payload"], "payload body")
+    _check_extras(env)
     return env
 
 
@@ -142,34 +197,47 @@ def _scene_dependencies(collection, scene_name, seen, deps, stack):
                                 stack + [scene_name])
 
 
+def _dependency_payloads(collection, deps):
+    out = {}
+    for dep in deps:
+        for kind, bucket in (("scene", "scenes"), ("source", "sources")):
+            if dep in collection.get(bucket, {}):
+                out[dep] = {"kind": kind,
+                            "payload": copy.deepcopy(collection[bucket][dep])}
+                break
+        # missing references stay named in dependencies; diagnostics flag them
+    return out
+
+
 def copy_scene(collection, name, *, include_scripts=False):
     """Envelope for one scene plus its full dependency closure.
 
     Nested scenes and groups are included as dependency payloads so the
     scene lands whole in another collection; scene filters ride on the
-    scene itself. Script settings are opt-in (donor option).
+    scene itself. Script settings are opt-in (donor option): ``True`` for
+    every script, or a list of script names. Values that look like stored
+    credentials stay behind and are listed in ``secrets_omitted``.
     """
     scenes = collection.get("scenes", {})
     if name not in scenes:
         raise SourceCopyError(f"no scene named {name!r}")
     seen, deps = {name}, []
     _scene_dependencies(collection, name, seen, deps, [])
-    sources = collection.get("sources", {})
-    dep_payloads = {}
-    for dep in deps:
-        if dep in scenes:
-            dep_payloads[dep] = {"kind": "scene",
-                                 "payload": copy.deepcopy(scenes[dep])}
-        elif dep in sources:
-            dep_payloads[dep] = {"kind": "source",
-                                 "payload": copy.deepcopy(sources[dep])}
-        # missing references stay named in dependencies; diagnostics flag them
     payload = copy.deepcopy(scenes[name])
     if collection.get("canvas") is not None:
         payload.setdefault("canvas", copy.deepcopy(collection["canvas"]))
-    extra = {"dependency_payloads": dep_payloads}
-    if include_scripts and collection.get("scripts"):
-        extra["scripts"] = copy.deepcopy(collection["scripts"])
+    extra = {"dependency_payloads": _dependency_payloads(collection, deps)}
+    if include_scripts:
+        have = collection.get("scripts", {})
+        chosen = sorted(have) if include_scripts is True else list(include_scripts)
+        if missing := [s for s in chosen if s not in have]:
+            raise SourceCopyError(f"no script named {missing[0]!r}")
+        omitted = []
+        if chosen:
+            extra["scripts"] = {s: _without_secrets(copy.deepcopy(have[s]), s, omitted)
+                                for s in chosen}
+        if omitted:
+            extra["secrets_omitted"] = omitted
     return _envelope("scene", name, payload, deps, extra)
 
 
@@ -194,7 +262,8 @@ def copy_source(collection, name):
         seen = {name}
         _scene_dependencies(collection, name, seen, deps, [])
     return _envelope("source", name, payload, deps,
-                     {"placements": placements})
+                     {"placements": placements,
+                      "dependency_payloads": _dependency_payloads(collection, deps)})
 
 
 def copy_filter(collection, owner_name, filter_name):
@@ -242,7 +311,10 @@ def copy_script_settings(collection, script_name):
     scripts = collection.get("scripts", {})
     if script_name not in scripts:
         raise SourceCopyError(f"no script named {script_name!r}")
-    return _envelope("script_settings", script_name, scripts[script_name])
+    omitted = []
+    body = _without_secrets(copy.deepcopy(scripts[script_name]), script_name, omitted)
+    return _envelope("script_settings", script_name, body,
+                     extra={"secrets_omitted": omitted} if omitted else None)
 
 
 # ------------------------------------------------------- clipboard / files
@@ -256,7 +328,7 @@ def to_clipboard_text(env) -> str:
 def from_clipboard_text(text, expect_kind=None):
     try:
         env = json.loads(text)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RecursionError) as exc:
         raise SourceCopyError(f"clipboard text is not JSON: {exc}") from exc
     return validate_envelope(env, expect_kind=expect_kind)
 
@@ -272,8 +344,11 @@ def save_json(env, path):
 
 
 def load_json(path, expect_kind=None):
-    return from_clipboard_text(Path(path).read_text(encoding="utf-8"),
-                               expect_kind=expect_kind)
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise SourceCopyError(f"{path} is not a text file") from exc
+    return from_clipboard_text(text, expect_kind=expect_kind)
 
 
 # ------------------------------------------------------------ path repair
@@ -288,7 +363,7 @@ def path_repair_candidates(original: str, load_dir: str) -> list:
     ``Downloads/Users/Test/Pictures/...``.
     """
     parts = [p for p in original.replace("\\", "/").split("/")
-             if p and not p.endswith(":")]
+             if p and p not in (".", "..") and not p.endswith(":")]
     base = load_dir.replace("\\", "/").rstrip("/")
     return [f"{base}/{'/'.join(parts[i:])}"
             for i in range(len(parts) - 1, -1, -1)]
@@ -334,20 +409,49 @@ def repair_paths(payload, load_dir, exists):
 
 # ------------------------------------------------------------------ paste
 
-def _rewire(node, renames):
+def _rename_keys(row, keys, renames):
+    return {k: renames.get(v, v) if k in keys and isinstance(v, str) else v
+            for k, v in row.items()}
+
+
+def _rewire_settings(node, renames):
     if isinstance(node, dict):
-        out = {}
-        for key, value in node.items():
-            if key in REFERENCE_FIELDS and value in renames:
-                out[key] = renames[value]
-            elif key == "name" and value in renames:
-                out[key] = renames[value]
-            else:
-                out[key] = _rewire(value, renames)
-        return out
+        return {k: _rewire_settings(v, renames) for k, v in
+                _rename_keys(node, SETTINGS_REFERENCES, renames).items()}
     if isinstance(node, list):
-        return [_rewire(v, renames) for v in node]
+        return [_rewire_settings(v, renames) for v in node]
     return node
+
+
+def _rewire(node, renames):
+    """Point a scene or source body at renamed nodes. Only fields that name a
+    scene or source change; filter names and other settings stay as they are."""
+    if not renames:
+        return node
+    out = dict(node)
+    if "items" in out:
+        out["items"] = [_rename_keys(item, REFERENCE_FIELDS + ("name",), renames)
+                        for item in out["items"]]
+    if "settings" in out:
+        out["settings"] = _rewire_settings(out["settings"], renames)
+    if "filters" in out:
+        out["filters"] = [
+            {**flt, "settings": _rewire_settings(flt["settings"], renames)}
+            if "settings" in flt else flt for flt in out["filters"]]
+    return out
+
+
+def _plan_scripts(scripts, target, collision, warnings):
+    """Which script settings to write. One already in the target is only
+    overwritten under ``replace``; a script cannot land under another name."""
+    have = target.get("scripts", {})
+    clash = sorted(s for s in scripts if s in have and have[s] != scripts[s])
+    if clash and collision == "fail":
+        raise SourceCopyError("script settings already in target: " + ", ".join(clash))
+    if clash and collision != "replace":
+        warnings += [f"script {s!r} kept its settings in the target" for s in clash]
+        return {s: copy.deepcopy(v) for s, v in scripts.items() if s not in clash}
+    return copy.deepcopy(scripts)
 
 
 def plan_paste(env, target, *, collision="rename", target_owner=None,
@@ -365,7 +469,8 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
         raise SourceCopyError(f"collision policy {collision!r}")
     kind, name = env["kind"], env["name"]
     taken = _names(target)
-    warnings = []
+    warnings = [f"left out of the copy, enter it again: {s}"
+                for s in env.get("secrets_omitted", [])]
 
     if kind == "filter":
         if not target_owner:
@@ -376,6 +481,9 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
                  or target.get("scenes", {}).get(target_owner))
         existing = {f.get("name") for f in owner.get("filters", [])}
         final = name
+        if name in existing and collision == "reuse":
+            return {"kind": kind, "creates": [], "renames": {},
+                    "reuses": [name], "replaces": [], "warnings": warnings}
         if name in existing:
             if collision == "fail":
                 raise SourceCopyError(
@@ -392,6 +500,12 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
     if kind == "transform":
         raise SourceCopyError("use paste_transform for transform payloads")
     if kind == "script_settings":
+        # Pasting one script's settings is itself the request to overwrite them,
+        # so only the two policies that protect the target hold it back.
+        if collision in ("fail", "reuse") and not _plan_scripts(
+                {name: env["payload"]}, target, collision, warnings):
+            return {"kind": kind, "creates": [], "renames": {},
+                    "reuses": [name], "replaces": [], "warnings": warnings}
         return {"kind": kind, "creates": [], "renames": {}, "reuses": [],
                 "replaces": [], "warnings": warnings,
                 "apply_script_settings": {"script": name,
@@ -414,7 +528,8 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
             "names already exist in target: " + ", ".join(sorted(collisions)))
 
     renames, creates, reuses, replaces = {}, [], [], []
-    reserved = set(taken)
+    # Incoming names count as used, or a renamed node could take one of them.
+    reserved = set(taken) | {n for _, n, _ in nodes}
     for node_kind, node_name, _ in nodes:
         if node_name not in taken:
             reserved.add(node_name)
@@ -445,7 +560,13 @@ def plan_paste(env, target, *, collision="rename", target_owner=None,
             "reuses": sorted(reuses), "replaces": sorted(replaces),
             "warnings": warnings}
     if env.get("scripts"):
-        plan["apply_scripts"] = copy.deepcopy(env["scripts"])
+        plan["apply_scripts"] = _plan_scripts(env["scripts"], target, collision, warnings)
+    if env.get("placements"):
+        # Where the source sat before. The host offers these; apply_plan does
+        # not add anything to a scene by itself.
+        plan["placements"] = [
+            {**p, "item": _rename_keys(p["item"], REFERENCE_FIELDS + ("name",), renames)}
+            for p in copy.deepcopy(env["placements"])]
     return plan
 
 
@@ -458,16 +579,19 @@ def apply_plan(target, plan):
     out.setdefault("scenes", {})
     out.setdefault("sources", {})
     for node in plan.get("creates", []):
-        bucket = "scenes" if node["kind"] == "scene" else "sources"
+        bucket, other = (("scenes", "sources") if node["kind"] == "scene"
+                         else ("sources", "scenes"))
+        out[other].pop(node["name"], None)  # one name, one node
         out[bucket][node["name"]] = copy.deepcopy(node["payload"])
     if plan.get("attach_filter"):
         attach = plan["attach_filter"]
         owner = (out["sources"].get(attach["owner"])
                  or out["scenes"].get(attach["owner"]))
-        owner.setdefault("filters", [])
-        owner["filters"] = [f for f in owner["filters"]
-                            if f.get("name") != attach["filter"]["name"]]
-        owner["filters"].append(copy.deepcopy(attach["filter"]))
+        filters = owner.setdefault("filters", [])
+        new = copy.deepcopy(attach["filter"])
+        at = next((i for i, f in enumerate(filters)
+                   if f.get("name") == new["name"]), len(filters))
+        filters[at:at + 1] = [new]  # a replaced filter keeps its place
     if plan.get("apply_script_settings"):
         apply_ = plan["apply_script_settings"]
         out.setdefault("scripts", {})[apply_["script"]] = copy.deepcopy(
@@ -485,6 +609,10 @@ def handle_vendor_request(collection, request, params=None):
     params = params or {}
     if request not in VENDOR_REQUESTS:
         raise SourceCopyError(f"unknown vendor request {request!r}")
+    need = {"get_scene": "name", "get_source": "name",
+            "add_scene": "payload", "add_source": "payload"}.get(request)
+    if need and (need not in params or need == "name" and not isinstance(params[need], str)):
+        raise SourceCopyError(f"{request} needs {need!r}")
     if request == "version":
         return {"format": FORMAT, "version": VERSION}
     if request == "get_current_scene":
