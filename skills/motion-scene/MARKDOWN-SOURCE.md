@@ -1,0 +1,25 @@
+# Markdown Source (native)
+
+Provenance: OBS Forum markdown-source.1764, Exeldro obs-markdown 0.3.1.
+Donor not downloaded/copied/installed; invariants reversed natively.
+
+Type markdown, get HTML in a browser/overlay source, styled by CSS —
+instead of a barely-configurable text source or static image blocks.
+
+- Modes: `text` (typed, live) / `file` (.md on disk, updates on save —
+  Obsidian vault task lists). `poll()` hash-detects change; version bumps.
+- CSS: inline, `css_path` file (one edit restyles every source), or theme
+  presets `tasklist` / `lower` / `news` / `plain`. Rendered into
+  `<style id='obsBrowserCustomStyle'>`; host events `setMarkdownHtml` /
+  `setMarkdownCss` for live swap without reload.
+- GFM: tables (alignment), strikethrough, task lists. Native fix for the
+  donor's bullet+checkbox bug: checkbox replaces the bullet.
+- Headings, lists, blockquote, hr, fenced/inline code, links, images
+  (relative paths resolve against the .md file's folder for local images).
+- Raw HTML/CSS passthrough for styled blocks, sanitized: script/iframe/
+  object/embed/form, event handlers, javascript: URLs stripped.
+- `auto_size`: deterministic size hint for resize-to-content; host measures
+  real DOM and applies (donor needed an obs-browser resize patch).
+- Diagnostics: missing file/css, unknown theme, bad size, sanitized bits.
+
+Code: `native/markdown_source.py`, 26 tests.
