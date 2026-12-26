@@ -23,6 +23,27 @@ class T(unittest.TestCase):
  def test_local_img_base_windows_drive(self):
   h=render_markdown("![a](i.png)", "C:\\vault\\notes")
   self.assertIn("file:///C:/vault/notes/i.png", h); self.assertNotIn("\\", h)
+ def test_local_img_stays_in_base(self):
+  for base in ("/vault", "C:\\vault", "C:/vault/"):
+   for src in ("../x.png", "a/../../x.png", "..\\x.png", "%2e%2e/x.png", "a/%2E%2E/%2e%2e/x.png", "..%2fx.png", "C:/other/x.png", "c:x.png"):
+    h=render_markdown(f"![alt text]({src})", base)
+    self.assertNotIn("<img", h, (base, src)); self.assertIn("alt text", h, (base, src))
+ def test_local_img_inside_base_kept(self):
+  self.assertIn('src="file:///vault/a/i.png"', render_markdown("![a](a/b/../i.png)", "/vault"))
+  self.assertIn('src="file:///C:/vault/sub/i.png"', render_markdown("![a](sub/i.png)", "C:\\vault"))
+  self.assertIn('src="file:///vault/..x.png"', render_markdown("![a](..x.png)", "/vault"))
+ def test_local_img_url_is_percent_coded(self):
+  self.assertIn('src="file:///C:/my%20vault/%231/i.png"', render_markdown("![a](i.png)", "C:\\my vault\\#1"))
+  self.assertIn('src="file:///vault/a%26b.png"', render_markdown("![a](a&b.png)", "/vault"))
+  self.assertIn('src="file:///vault/my%20pic.png"', render_markdown("![a](my%20pic.png)", "/vault"))
+ def test_img_network_share_refused(self):
+  for base in (None, "/vault", "C:\\vault"):
+   for src in ("//host/i.png", "\\\\host\\i.png"):
+    h=render_markdown(f"![alt text]({src})", base)
+    self.assertNotIn("<img", h, (base, src)); self.assertIn("alt text", h, (base, src))
+ def test_img_web_and_absolute_unchanged(self):
+  self.assertIn('src="https://e.com/i.png"', render_markdown("![a](https://e.com/i.png)", "/vault"))
+  self.assertIn('src="/abs/i.png"', render_markdown("![a](/abs/i.png)", "/vault"))
  def test_list_ol(self): self.assertIn("<ol>", render_markdown("1. one\n2. two"))
  def test_blockquote_hr(self):
   h=render_markdown("> q\n\n---"); self.assertIn("<blockquote>",h); self.assertIn("<hr>",h)

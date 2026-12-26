@@ -15,7 +15,9 @@ instead of a barely-configurable text source or static image blocks.
 - GFM: tables (alignment), strikethrough, task lists. Native fix for the
   donor's bullet+checkbox bug: checkbox replaces the bullet.
 - Headings, lists, blockquote, hr, fenced/inline code, links, images
-  (relative paths resolve against the .md file's folder for local images).
+  (relative paths resolve against the .md file's folder for local images
+  and must stay inside it: `../`, a drive path or a `//host` share shows the
+  alt text and no image).
 - Raw HTML/CSS passthrough for styled blocks, sanitized: script/iframe/
   object/embed/form, event handlers, javascript: URLs stripped.
 - `auto_size`: deterministic size hint for resize-to-content; host measures
