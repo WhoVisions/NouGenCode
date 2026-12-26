@@ -7,7 +7,8 @@ Text mode (typed, live) or file mode (.md on disk, updates on save,
 e.g. an Obsidian vault task list). GFM tables/strikethrough/tasklists.
 """
 from __future__ import annotations
-import hashlib, html, math, os, re
+import hashlib, html, math, os, posixpath, re
+from urllib.parse import unquote
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -111,12 +112,31 @@ def _inline(text: str, base_dir: str|None=None) -> str:
 
 def _img(m, base_dir):
     alt,src=m.group(1),m.group(2)
+    # //host/x (or \\host\x) is a network share once the page is loaded from a
+    # file: no image, the alt text stays.
+    if _unslash(src).startswith("//"): return alt
     if base_dir and not re.match(r"^(https?:|data:|file:|/)", src):
+        # A relative image stays inside the note's folder. ../ steps, a drive
+        # path (C:/other/x.png) and their percent-coded forms (%2e%2e/, which a
+        # browser reads as ../) are refused: no image, the alt text stays.
+        base=posixpath.normpath(_unslash(base_dir))
+        joined=_inside(base, src)
+        if joined is None or _inside(base, unquote(src)) is None: return alt
         # A file URL uses forward slashes and starts at a root slash, also for
         # a Windows drive path: file:///C:/vault/i.png, never file://C:\\vault\\i.png.
-        joined=os.path.join(base_dir, src).replace("\\", "/")
         src="file://"+(joined if joined.startswith("/") else "/"+joined)
     return f'<img alt="{alt}" src="{src}">'
+
+def _unslash(path: str) -> str:
+    return path.replace("\\", "/")
+
+def _inside(base: str, rel: str) -> str|None:
+    """base/rel with forward slashes when it stays under base, else None.
+    Worked out on the text alone, so the answer is the same on every OS."""
+    rel=_unslash(rel)
+    if rel.startswith("/") or re.match(r"^[A-Za-z]:", rel): return None
+    full=posixpath.normpath(posixpath.join(base, rel))
+    return full if full==base or full.startswith(base.rstrip("/")+"/") else None
 
 def _is_table_rule(line: str) -> bool:
     """A |---|:-:| row. A set test, because a regex here backtracks for seconds on a long blank run."""
