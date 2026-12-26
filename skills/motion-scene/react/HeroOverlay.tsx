@@ -7,7 +7,7 @@ export type HeroOverlayProps={videoSrc:string;headline:string;sub:string;script:
   slug?:string;credit:string};
 export const HeroOverlay=({videoSrc,headline,sub,script,slug='REVOICED · MISTER WHO',credit}:HeroOverlayProps)=>{
  const f=useCurrentFrame(); const {durationInFrames,fps}=useVideoConfig();
- const t=f/fps, p=f/durationInFrames, words=script.split(/\s+/);
+ const t=f/fps, p=f/durationInFrames, words=script.trim().split(/\s+/);
  const wi=Math.min(words.length-1,Math.floor(p*words.length)), lo=Math.max(0,wi-3);
  const big=t<3, hs=big?150:104, hy=big?210:180;
  return <AbsoluteFill style={{background:'#03060a',overflow:'hidden'}}>

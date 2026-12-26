@@ -3,6 +3,7 @@ so you don't forget... now you're starting to get clean").
 Overlay is clean; background MUST be real moving video. A pulsating still
 (Ken Burns / camera push on a plate) fails the motion gate (Dave 21:10 EST).
 Dependency-free spec + validator + deterministic frame plan."""
+import re
 from dataclasses import dataclass
 
 CANVAS=(1080,1920); FPS=30
@@ -16,7 +17,7 @@ GEOMETRY={
  "masthead":{"x":56,"y":64,"size":54,"text":"NOU GEN NEWS"},
  "slug":{"x":56,"y":126,"size":26},                      # e.g. REVOICED · MISTER WHO
  "headline":{"x":56,"y_big":210,"size_big":150,"y_small":180,"size_small":104,
-             "shrink_at_s":3.0,"wipe_s":0.45,"stagger_s":0.18,"max_words":4},
+             "shrink_at_s":3.0,"wipe_s":0.45,"stagger_s":0.18,"max_words":4,"max_lines":2},
  "rule":{"x":56,"w":220,"h":10},
  "sub":{"size":34,"dy":44},                              # mono gold, under rule
  "karaoke":{"x":56,"y":1460,"size":76,"window":7,"current":"gold","wrap_x":1024,"line_h":88},
@@ -29,6 +30,14 @@ GEOMETRY={
 }
 MOTION_RULE="background must be real moving video (generated/pull licensed B-roll); still plate + push/pulse = FAIL"
 
+_MONEY=re.compile(r"[$€£]\s?\d|\b\d[\d,.]*\s?(?:k\s)?(?:dollars|bucks|usd)\b",re.I)
+_EARNINGS=re.compile(r"(?:/|\bper\s|\ban?\s|\bevery\s|\beach\s)\s*(?:hour|day|week|month|year|mo|yr)\b|"
+                     r"\bguarantee|\bpassive income\b|\b(?:daily|weekly|monthly)\b",re.I)
+def is_earnings_claim(text):
+    """A money amount next to a rate or a guarantee ("$5,000/day"). A plain
+    amount in a news line ("fined $5 billion") is not one."""
+    return bool(_MONEY.search(text) and _EARNINGS.search(text))
+
 @dataclass
 class OverlaySpec:
     headline:str; sub:str; script:str; credit:str
@@ -40,9 +49,13 @@ class OverlaySpec:
         if self.background_kind!="video": errs.append(MOTION_RULE)
         if len(self.headline.replace("\n"," ").split())>GEOMETRY["headline"]["max_words"]:
             errs.append("headline >4 words (packaging law)")
-        if not self.credit: errs.append("provenance credit required")
-        if self.estimated_lock and "ESTIMATED" not in self.sub:
-            errs.append("estimated_lock requires ESTIMATED in sub")
+        if len(self.headline.split("\n"))>GEOMETRY["headline"]["max_lines"]:
+            errs.append("headline >2 lines runs into the rule and sub")
+        if not self.credit.strip(): errs.append("provenance credit required")
+        claim=is_earnings_claim(" ".join((self.headline,self.sub,self.script)))
+        if (self.estimated_lock or claim) and "ESTIMATED" not in self.sub:
+            errs.append("estimated_lock requires ESTIMATED in sub" if self.estimated_lock
+                        else "earnings claim requires ESTIMATED in sub")
         if not self.script.split(): errs.append("script required for karaoke")
         return errs
     def frame_plan(self,t,dur):

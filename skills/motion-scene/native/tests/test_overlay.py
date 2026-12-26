@@ -1,3 +1,4 @@
+import os
 import sys,os; sys.path.insert(0,os.path.join(os.path.dirname(__file__),".."))
 from overlay import OverlaySpec,template_packet,GEOMETRY
 def ok(**kw): return OverlaySpec(headline="YOUR AI\nFORGETS YOU",sub="Shards are memory.",
@@ -15,3 +16,21 @@ def test_headline_shrinks_after_3s():
 def test_geometry_locked():
   assert GEOMETRY["masthead"]["text"]=="NOU GEN NEWS" and GEOMETRY["karaoke"]["y"]==1460
 def test_packet_ready(): assert template_packet(ok())["ready"] is True
+
+
+def test_headline_lines_and_earnings_claims():
+    from overlay import OverlaySpec
+    def errs(headline="REAL MOTION", sub="s", script="one two", **kw):
+        return OverlaySpec(headline, sub, script, "credit", **kw).validate()
+    assert errs() == [] and errs("REAL\nMOTION") == []
+    assert any("2 lines" in e for e in errs("A\nB\nC"))
+    for text in ("$5,000/day guaranteed", "make 300 dollars a week", "Guaranteed €50"):
+        assert any("ESTIMATED" in e for e in errs(script=text)), text
+        assert errs(script=text, sub="ESTIMATED") == []
+    for text in ("fined $5 billion", "a day in Miami", "monthly report"):
+        assert errs(script=text) == [], text
+    assert OverlaySpec("A", "s", "x", " ").validate()
+
+def test_web_overlay_splits_words_like_python():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "react", "HeroOverlay.tsx"), encoding="utf-8").read()
+    assert "script.trim().split(" in src
