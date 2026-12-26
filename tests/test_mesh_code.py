@@ -31,6 +31,10 @@ def fresh_box(monkeypatch, tmp_path):
     for var in MESH_ENV:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("NOUGEN_ROOT", str(tmp_path / "home"))
+    # The box's own profile must not show through: a fleet machine has a real
+    # vault under its profile, and the profile fallback would find it.
+    for var in ("USERPROFILE", "HOME"):
+        monkeypatch.setenv(var, str(tmp_path / "profile"))
     monkeypatch.setattr(nougen_mesh, "_git_config", lambda key: "")
     monkeypatch.setattr(nougen_mesh, "_hostname", lambda: "tester-laptop")
     real = nougen_mesh.repo_dir
@@ -87,6 +91,15 @@ def test_siblings_resolve_through_the_mesh_only(fresh_box, monkeypatch):
     monkeypatch.setattr(sys, "path", list(sys.path))
     for mod in [m for m in sys.modules if m == "nougen_shards" or m.startswith("nougen_shards.")]:
         monkeypatch.delitem(sys.modules, mod)
+
+    class _NotInstalled:
+        """This box may have NouGenShards installed; the tester's box does not."""
+        @staticmethod
+        def find_spec(name, path=None, target=None):
+            if name == "nougen_shards" and str(shards / "src") not in sys.path:
+                raise ModuleNotFoundError(name)
+            return None
+    monkeypatch.setattr(sys, "meta_path", [_NotInstalled] + list(sys.meta_path))
     assert siblings.import_shards("nougen_shards.meshprobe").MARK == "from-checkout"
 
 
