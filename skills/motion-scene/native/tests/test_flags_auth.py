@@ -290,6 +290,16 @@ def test_budget_cap_refuses_nan():
         raise AssertionError((budget,cap))
 
 
+def test_launch_needs_a_real_yes():
+    from spotify_auth import CampaignDraft
+    for approved in ("no", "false", "yes", 1, None, 0):
+        d=CampaignDraft("n",5,targeting={"a":1})
+        try: d.launch(approved,10)
+        except PermissionError: assert d.status=="draft"; continue
+        raise AssertionError(repr(approved))
+    assert CampaignDraft("n",5,targeting={"a":1}).launch(True,10).status=="launched"
+
+
 if __name__=="__main__":
     fns=[v for k,v in sorted(globals().items()) if k.startswith("test_")]
     for f in fns: f()

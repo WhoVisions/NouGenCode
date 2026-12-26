@@ -124,7 +124,7 @@ class CampaignDraft:
     targeting: dict = field(default_factory=dict)
     status: str = "draft"               # staged, never auto-launched
     def launch(self, approved: bool, budget_cap: float):
-        if not approved: raise PermissionError("launch needs explicit approval")
+        if approved is not True: raise PermissionError("launch needs explicit approval")
         if not (math.isfinite(self.daily_budget) and math.isfinite(budget_cap)) \
                 or self.daily_budget <= 0 or self.daily_budget > budget_cap:
             raise ValueError("budget outside cap")
