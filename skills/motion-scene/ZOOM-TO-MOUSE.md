@@ -15,3 +15,5 @@ Invariants in `native/zoom_to_mouse.py` (24 tests):
 - Self-healing diagnostics: per-scene display-capture presence + transform fit,
   returns fix list, never mutates.
 - Deterministic crop transform (x/y/w/h + scale) host applies in OBS/NouGenStream.
+
+For the eased scale, pass `transform(w, h, ms)` the time since the last zoom change.

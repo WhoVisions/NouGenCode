@@ -18,7 +18,7 @@ class Preset:
     levels: tuple = DEFAULT_LEVELS
     follow_speed: float = 0.18      # fraction toward target per tick
     margin: float = 0.12            # outer margin fraction before follow
-    deadzone_px: float = 6.0        # jitter lock radius
+    deadzone_px: float = 6.0        # source px past the margin before following
     ease_ms: int = 350
     def validate(self):
         if not self.name: raise ValueError("preset name required")
@@ -44,51 +44,70 @@ class ZoomState:
     center: tuple = (0.5, 0.5)      # normalized source coords
     scene_memory: dict = field(default_factory=dict)
     scene: str = "default"
+    zoom_from: float = 1.0          # scale the current ease starts from
+    _shown: float | None = field(default=None, repr=False)
+    def __post_init__(self): self.preset.validate()
     @property
     def zoom(self): return 1.0 if self.level_index < 0 else self.preset.levels[self.level_index]
     @property
     def active(self): return self.level_index >= 0
     def _remember(self): self.scene_memory[self.scene] = self.level_index
+    def _go(self, i):
+        """Re-target the zoom. The ease starts from what is on screen now."""
+        i = min(i, len(self.preset.levels) - 1)
+        self.zoom_from = self.zoom if self._shown is None else self._shown
+        self.level_index = i; return self
+    def zoom_at(self, ms):
+        """Eased scale ``ms`` after the last zoom change (smoothstep over ease_ms)."""
+        t = 1.0 if self.preset.ease_ms <= 0 else ms / self.preset.ease_ms
+        self._shown = self.zoom if t >= 1 else self.zoom_from + (self.zoom - self.zoom_from) * ease(t)
+        return self._shown
     def toggle(self):
-        self.level_index = -1 if self.active else 0; self._remember(); return self
+        self._go(-1 if self.active else 0); self._remember(); return self
     def set_level(self, i):
         if not 0 <= i < len(self.preset.levels): raise ValueError("level out of range")
-        self.level_index = i; self._remember(); return self  # smooth re-target: center kept
+        self._go(i); self._remember(); return self  # smooth re-target: center kept
     def cycle(self):
         # sequence: off -> L1 -> L2 -> L3 -> off ...
-        self.level_index = self.level_index + 1 if self.level_index < len(self.preset.levels) - 1 else -1
+        self._go(self.level_index + 1 if self.level_index < len(self.preset.levels) - 1 else -1)
         self._remember(); return self
     def freeze(self, on=None):
         self.frozen = (not self.frozen) if on is None else bool(on); return self
     def load_preset(self, name):
         if name not in PRESETS: raise ValueError(f"unknown preset {name}")
+        before = self.zoom if self._shown is None else self._shown
         self.preset = PRESETS[name].validate()
-        self.level_index = min(self.level_index, len(self.preset.levels) - 1)
+        self._go(self.level_index); self.zoom_from = before
         return self
     def switch_scene(self, scene):
         self._remember(); self.scene = scene
-        self.level_index = self.scene_memory.get(scene, -1)  # per-scene memory
+        # Per-scene memory. A scene may remember a level that a smaller preset,
+        # loaded since, does not have; _go() caps it.
+        self._go(self.scene_memory.get(scene, -1))
         return self
-    def follow(self, cursor):
-        """Smart follow: deadzone lock, margin gate, speed-limited approach."""
+    def follow(self, cursor, source_size=(1920, 1080)):
+        """Smart follow: margin gate, deadzone past it, speed-limited approach."""
         if not self.active or self.frozen: return self.center
         cx, cy = _clamp(cursor[0],0,1), _clamp(cursor[1],0,1)
         half = 0.5 / self.zoom
         # viewport rect in source coords
         left, top = self.center[0]-half, self.center[1]-half
         m = self.preset.margin * (2*half)
-        inside = (left+m <= cx <= left+2*half-m) and (top+m <= cy <= top+2*half-m)
-        dist_px = math.hypot(cx-self.center[0], cy-self.center[1]) * 1920
-        if inside or dist_px <= self.preset.deadzone_px: return self.center
+        # How far the cursor is past the inner box, in source pixels. Jitter
+        # around that edge stays within the deadzone and moves nothing.
+        over_x = max(left+m-cx, cx-(left+2*half-m), 0.0) * source_size[0]
+        over_y = max(top+m-cy, cy-(top+2*half-m), 0.0) * source_size[1]
+        if math.hypot(over_x, over_y) <= max(self.preset.deadzone_px, 1e-6): return self.center
         s = self.preset.follow_speed
         nx = self.center[0] + (cx-self.center[0])*s
         ny = self.center[1] + (cy-self.center[1])*s
         self.center = (_clamp(nx, half, 1-half), _clamp(ny, half, 1-half))
         return self.center
-    def transform(self, source_w, source_h):
-        """Crop rect (x,y,w,h) in source pixels + scale to fill canvas."""
+    def transform(self, source_w, source_h, ms=None):
+        """Crop rect (x,y,w,h) in source pixels + scale to fill canvas. Pass ``ms``
+        since the last zoom change for the eased scale; without it, the final one."""
         if source_w <= 0 or source_h <= 0: raise ValueError("source size")
-        z = self.zoom; w, h = source_w/z, source_h/z
+        z = self.zoom if ms is None else self.zoom_at(ms); w, h = source_w/z, source_h/z
         half = 0.5/z
         cx = _clamp(self.center[0], half, 1-half); cy = _clamp(self.center[1], half, 1-half)
         return {"crop_x": round(cx*source_w - w/2, 2), "crop_y": round(cy*source_h - h/2, 2),
@@ -117,5 +136,6 @@ def apply_hotkey(state, action):
     if action == "toggle": return state.toggle()
     if action == "cycle": return state.cycle()
     if action == "freeze": return state.freeze()
-    if action.startswith("level_"): return state.set_level(int(action[-1])-1)
+    if action.startswith("level_") and action[6:].isdecimal():
+        return state.set_level(int(action[6:])-1)
     raise ValueError(f"unknown hotkey {action}")

@@ -50,6 +50,47 @@ def run():
     try: apply_hotkey(s6,"bogus"); ck(False)
     except ValueError: ck(True)
     print(f"{n}/{n} passed"); return n
+
+
+def _raises(call):
+    try: call()
+    except ValueError: return True
+    return False
+
+def test_scene_memory_survives_a_smaller_preset():
+    s = ZoomState(); s.set_level(2); s.switch_scene("b"); s.load_preset("presentation")
+    s.switch_scene("default")
+    assert s.zoom == 2.0 and s.transform(1920, 1080)["crop_w"] == 960.0
+    s.follow((0.9, 0.9))
+
+def test_deadzone_holds_jitter_at_the_margin_edge():
+    def edge(px, deadzone=6.0):
+        s = ZoomState(preset=Preset("t", (2.0,), deadzone_px=deadzone)); s.set_level(0)
+        inner = 0.5 + 0.25 - 0.12 * 0.5
+        return s.follow((inner + px / 1920, 0.5)) != (0.5, 0.5)
+    assert [edge(5), edge(8), edge(8, 20.0), edge(1, 0.0)] == [False, True, False, True]
+    s = ZoomState(preset=Preset("t", (2.0,))); s.set_level(0)
+    # Vertical distance is measured in the source's own height.
+    y = 0.5 + 0.25 - 0.06 + 5 / 1080
+    assert s.follow((0.5, y), (1920, 1080)) == (0.5, 0.5)
+    assert s.follow((0.5, y), (3840, 2160)) != (0.5, 0.5)
+
+def test_zoom_eases_and_retargets_without_a_jump():
+    s = ZoomState(); s.set_level(2)
+    seq = [s.zoom_at(ms) for ms in range(0, 351, 10)]
+    assert seq[0] == 1.0 and seq[-1] == 3.0 and seq == sorted(seq)
+    assert max(b - a for a, b in zip(seq, seq[1:])) < 0.1
+    s = ZoomState(); s.set_level(2); mid = s.zoom_at(175); s.set_level(0)
+    assert abs(mid - 2.0) < 1e-9 and s.zoom_at(0) == mid and s.zoom_at(350) == 1.5
+    assert s.transform(1920, 1080, ms=0)["scale"] < 3.0 and s.transform(1920, 1080)["scale"] == 1.5
+
+def test_bad_presets_and_hotkeys_are_refused():
+    assert _raises(lambda: ZoomState(preset=Preset("t", (0.5,))))
+    for key in ("level_13", "level_x3", "level_"):
+        assert _raises(lambda: apply_hotkey(ZoomState(), key)), key
+    assert apply_hotkey(ZoomState(), "level_3").zoom == 3.0
+
+
 if __name__=="__main__": run()
 
 
