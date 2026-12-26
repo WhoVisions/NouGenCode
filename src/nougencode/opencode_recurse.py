@@ -74,7 +74,12 @@ def sanitize_text(text: str) -> str:
     # Swallow the whole dotted-number run, so odd forms (10.12.99, 10.0.0.7.8) leave no fragment.
     out = re.sub(r"(?<![\d.])(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2,}(?!\d)", "127.0.0.1", out)
     out = re.sub(r"(?i)[A-Z]:[\\/]+Users[\\/]+[^\\/\s\"']+", "~", out)
-    out = re.sub(r"\b(WhoArt|Hyperion|blade|phoebus)\b", "NodeWorker", out)
+    # Node and machine names come from the NouGen mesh at runtime, never a list in code.
+    from nougencode import siblings
+    names = siblings.known_node_names()
+    if names:
+        out = re.sub(r"\b(" + "|".join(re.escape(n) for n in names) + r")\b", "NodeWorker", out,
+                     flags=re.IGNORECASE)
     # Account emails first, so the local part is not left behind.
     out = re.sub(r"(?i)\b[\w.+-]*dave[\w.+-]*@[\w.-]+", "operator@example.com", out)
     # Identifier-style uses (KEY_DAVE_X, dave-x): keep the case, swap the name.
