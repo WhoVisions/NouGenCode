@@ -66,6 +66,42 @@ def test_lower_third_and_beam():
     h = render_html(spec())
     assert 'id="lt"' in h and "conic-gradient" in h and "4200" in h
 
+
+_PAGE = r"""
+const src=require('fs').readFileSync(0,'utf8');const ids=[...src.matchAll(/id="([^"]+)"/g)].map(m=>m[1]);
+const el=()=>({style:{setProperty(k,v){this[k]=v}},classList:{add(){},remove(){}},appendChild(){},hidden:false});
+const E=Object.fromEntries(ids.map(i=>[i,el()]));const live=[];let ctxOpen=0,ticks=[];
+global.document={getElementById:i=>E[i]||null,createElement:el};global.window=global;
+global.requestAnimationFrame=()=>{};global.setInterval=f=>ticks.push(f);global.setTimeout=()=>0;global.clearTimeout=()=>{};
+Object.defineProperty(global,'navigator',{value:{mediaDevices:{getUserMedia:async()=>{const k={on:true,stop(){this.on=false}};live.push(k);return{getTracks:()=>[k]}}}}});
+global.AudioContext=class{constructor(){ctxOpen++}createAnalyser(){return{frequencyBinCount:32}}createMediaStreamSource(){return{connect(){}}}close(){ctxOpen--}};
+(0,eval)(src.match(/<script>([\s\S]*)<\/script>/)[1]);
+(async()=>{ticks.forEach(f=>f());E.bloom.oninput({target:{value:'150'}});const c=E['btn-mic'].onclick;
+await Promise.all([c(),c()]);const on=[live.filter(k=>k.on).length,ctxOpen,E['btn-mic'].textContent];await c();
+console.log(JSON.stringify({on,off:[live.filter(k=>k.on).length,ctxOpen,E['btn-mic'].textContent],bloom:E.hud.style['--bloom'],ticks:ticks.length,hidden:E['btn-lt'].hidden}))})();
+"""
+
+def test_page_script_runs_with_and_without_a_lower_third():
+    import json, shutil, subprocess
+    import pytest
+    if not shutil.which("node"): pytest.skip("needs node")
+    for title in ("", "MEMORY THAT WORKS"):
+        s = spec(); s.lower_title = title
+        run = subprocess.run(["node", "-e", _PAGE], input=render_html(s), capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr
+        assert json.loads(run.stdout) == {"on": [1, 1, "Audio Bars: Live Mic"], "off": [0, 0, "Audio Bars: Sim"],
+                                          "bloom": "1.50", "ticks": 1, "hidden": not title}
+
+def test_blank_content_and_provenance_are_refused():
+    for panel in (Panel("X", "SRC", feed=[" "]), Panel("X", "SRC", chips=[""]), Panel("X", ".", feed=["ok"]),
+                  Panel("X", "SRC", metrics=[Metric("A", " ")]), Panel("X", "SRC", metrics=[Metric("", "5")])):
+        assert panel.validate(), panel
+    assert Panel("X", "SRC", feed=["ok"]).validate() == []
+
+def test_bloom_slider_shows_the_value_it_was_given():
+    assert 'value="115"' in render_html(spec(bloom=1.15))
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:

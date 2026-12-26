@@ -25,6 +25,7 @@ Invariants kept:
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass, field
 
 NEON = "#39FF14"
@@ -61,9 +62,13 @@ class Panel:
         errs = []
         if not self.title.strip():
             errs.append("panel title required")
-        if not self.provenance.strip():
+        if not re.search(r"[^\W_]{2}", str(self.provenance)):
             errs.append(f"{self.title}: provenance label required — no fake numbers")
-        if not (self.metrics or self.feed or self.chips):
+        for m in self.metrics:
+            if not (str(m.label).strip() and str(m.value).strip()):
+                errs.append(f"{self.title}: a metric needs a label and a value")
+        if not any(str(x).strip() for x in [*(m.value for m in self.metrics),
+                                            *self.feed, *self.chips]):
             errs.append(f"{self.title}: empty panel refused")
         for m in self.metrics:
             if m.estimated and "ESTIMATED" not in (self.provenance + m.label).upper():
@@ -202,16 +207,20 @@ _JS = """
 const $=id=>document.getElementById(id);
 function bars(el,n){const a=[];for(let i=0;i<n;i++){const b=document.createElement('div');b.className='bar-el';b.style.height='4px';b.style.background=i%4?'#39FF14':'#E8FFE8';el.appendChild(b);a.push(b)}return a}
 const L=bars($('fw-l'),18),R=bars($('fw-r'),18);
-let mic=false,an=null,fd=null,ph=0;
-$('btn-mic').onclick=async()=>{if(mic){mic=false;$('btn-mic').textContent='Audio Bars: Sim';return}
-try{const s=await navigator.mediaDevices.getUserMedia({audio:true});const ctx=new(window.AudioContext||window.webkitAudioContext)();an=ctx.createAnalyser();an.fftSize=64;ctx.createMediaStreamSource(s).connect(an);fd=new Uint8Array(an.frequencyBinCount);mic=true;$('btn-mic').textContent='Audio Bars: Live Mic'}catch(e){$('btn-mic').textContent='Audio Bars: Sim (mic unavailable)'}};
+let mic=null,an=null,fd=null,ph=0,busy=false;
+const micLabel=s=>$('btn-mic').textContent='Audio Bars: '+s;
+function micOff(){if(mic){mic.s.getTracks().forEach(k=>k.stop());mic.ctx.close()}mic=an=fd=null}
+$('btn-mic').onclick=async()=>{if(busy)return;if(mic){micOff();micLabel('Sim');return}
+busy=true;let s=null;try{s=await navigator.mediaDevices.getUserMedia({audio:true});const ctx=new(window.AudioContext||window.webkitAudioContext)();mic={s,ctx};
+an=ctx.createAnalyser();an.fftSize=64;ctx.createMediaStreamSource(s).connect(an);fd=new Uint8Array(an.frequencyBinCount);micLabel('Live Mic')}
+catch(e){if(s&&!mic)s.getTracks().forEach(k=>k.stop());micOff();micLabel('Sim (mic unavailable)')}finally{busy=false}};
 (function anim(){ph+=.16;const kick=Math.pow(Math.max(0,Math.sin(ph*1.35)),4);if(mic&&an)an.getByteFrequencyData(fd);
 const val=(i,n)=>mic&&fd?fd[i%fd.length]/255:Math.min(1,(.25+.55*Math.abs(Math.sin(ph+i*.45))+kick*.55)*Math.max(.2,1-Math.abs(i-(n-1)/2)/(n/1.7)));
 L.forEach((b,i)=>b.style.height=Math.max(3,Math.round(val(i,18)*18))+'px');
 R.forEach((b,i)=>b.style.height=Math.max(3,Math.round(val(17-i,18)*18))+'px');
 requestAnimationFrame(anim)})();
-let t;function showLT(){const o=$('lt');o.classList.remove('show');void o.offsetWidth;o.classList.add('show');clearTimeout(t);t=setTimeout(()=>o.classList.remove('show'),4200)}
-$('btn-lt').onclick=showLT;showLT();
+let t;function showLT(){const o=$('lt');if(!o)return;o.classList.remove('show');void o.offsetWidth;o.classList.add('show');clearTimeout(t);t=setTimeout(()=>o.classList.remove('show'),4200)}
+$('btn-lt').onclick=showLT;$('btn-lt').hidden=!$('lt');showLT();
 $('bloom').oninput=e=>$('hud').style.setProperty('--bloom',(e.target.value/100).toFixed(2));
 const start=Date.now();setInterval(()=>{const s=Math.floor((Date.now()-start)/1000);$('clock').textContent='UP '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000);
 """
@@ -239,7 +248,7 @@ def render_html(spec: HudSpec) -> str:
 <span style="color:{NEON}">native · zero external deps · real data, labeled</span></div>
 <div><button id="btn-lt">Trigger Lower-Third</button>
 <button id="btn-mic">Audio Bars: Sim</button>
-<label>Bloom <input id="bloom" type="range" min="40" max="170" value="{int(spec.bloom*100)}"></label></div></div>
+<label>Bloom <input id="bloom" type="range" min="40" max="170" value="{round(spec.bloom*100)}"></label></div></div>
 <div style="overflow-x:auto"><div class="canvas">
 <header><div class="side l"><div class="row"><div class="line" style="flex:1"></div>
 <div class="hash"></div></div><small>{_e(spec.eyebrow_left)}</small></div>
