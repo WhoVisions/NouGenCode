@@ -23,10 +23,11 @@ _TAGS = frozenset("a abbr b blockquote br code del details div em figcaption fig
                   "input ins kbd li mark ol p pre s small span strong sub summary sup table tbody td tfoot th "
                   "thead tr u ul".split())
 _VOID = frozenset(("br", "hr", "img", "input"))
-_DROP_WITH_CONTENT = frozenset("form iframe math noscript object script select style svg template textarea title".split())
+_DROP_WITH_CONTENT = frozenset("iframe math noscript object script style svg template textarea title".split())
 _ATTRS = frozenset("align alt checked class colspan data-level dir disabled height href id lang open rowspan src "
                    "start style title type width".split())
-_BAD_CSS = re.compile(r"url\s*\(|expression|javascript|@import|\\", re.I)
+_BAD_CSS = re.compile(r"url\s*\(|image-set|expression|javascript|@import|position\s*:\s*(?:fixed|sticky)|/\*|\\", re.I)
+_MAX_QUOTE_DEPTH = 20
 
 def _safe_url(url: str, attr: str) -> bool:
     u = re.sub(r"[\x00-\x20\x7f-\x9f]", "", url).lower()   # browsers ignore these inside a scheme
@@ -46,10 +47,12 @@ class _Sanitizer(HTMLParser):
             return
         if tag in _DROP_WITH_CONTENT:
             self._note("removed dangerous element"); self.dropping.append(tag); return
-        if tag not in _TAGS or (tag=="input" and (dict(attrs).get("type") or "").lower()!="checkbox"):
+        first={}
+        for k,v in attrs: first.setdefault(k,v)           # browsers use the first of a repeated attribute
+        if tag not in _TAGS or (tag=="input" and (first.get("type") or "").lower()!="checkbox"):
             self._note("removed dangerous element"); return
         kept=[]
-        for k,v in attrs:
+        for k,v in first.items():
             if k.startswith("on"): self._note("removed event handler"); continue
             if k not in _ATTRS: continue
             if v is None: kept.append(f" {k}"); continue
@@ -76,14 +79,15 @@ class _Sanitizer(HTMLParser):
 
 def sanitize_html(raw: str) -> tuple[str, list[str]]:
     p=_Sanitizer(); p.feed(raw); p.close()
+    if p.dropping: p._note(f"unclosed <{p.dropping[0]}> hides the rest of the document")
     return "".join(p.out)+"".join(f"</{t}>" for t in reversed(p.open)), p.notes
 
 def _inline(text: str, base_dir: str|None=None) -> str:
-    # code spans first, protected
-    codes=[]
-    def stash(m):
-        codes.append(html.escape(m.group(1))); return f"\x00{len(codes)-1}\x00"
-    text=re.sub(r"`([^`]+)`", stash, text)
+    # finished html (code spans, link and image tags) is set aside so emphasis cannot rewrite it
+    done=[]
+    def keep(h):
+        done.append(h); return f"\x00{len(done)-1}\x00"
+    text=re.sub(r"`([^`]+)`", lambda m: keep(f"<code>{html.escape(m.group(1))}</code>"), text)
     # raw html passthrough (sanitized later at document level) - escape rest
     parts=re.split(r"(<[^>]+>)", text)
     out=[]
@@ -91,15 +95,18 @@ def _inline(text: str, base_dir: str|None=None) -> str:
         if p.startswith("<") and p.endswith(">"):
             out.append(p); continue
         p=html.escape(p)
-        p=re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", lambda m: _img(m,base_dir), p)
-        p=re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2">\1</a>', p)
+        p=re.sub(r"!\[([^\[\]]*)\]\(([^)\s]+)\)", lambda m: keep(_img(m,base_dir)), p)
+        p=re.sub(r"\[([^\[\]]+)\]\(([^)\s]+)\)", lambda m: keep(f'<a href="{m.group(2)}">')+m.group(1)+"</a>", p)
         p=re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", p)
         p=re.sub(r"__([^_]+)__", r"<strong>\1</strong>", p)
         p=re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", p)
         p=re.sub(r"~~([^~]+)~~", r"<del>\1</del>", p)
         out.append(p)
     s="".join(out)
-    for i,c in enumerate(codes): s=s.replace(f"\x00{i}\x00", f"<code>{c}</code>")
+    while "\x00" in s:                                      # an address can hold a code span
+        n=re.sub(r"\x00(\d+)\x00", lambda m: done[int(m.group(1))], s)
+        if n==s: break
+        s=n
     return s
 
 def _img(m, base_dir):
@@ -108,7 +115,15 @@ def _img(m, base_dir):
         src="file://"+os.path.join(base_dir, src)
     return f'<img alt="{alt}" src="{src}">'
 
+def _is_table_rule(line: str) -> bool:
+    """A |---|:-:| row. A set test, because a regex here backtracks for seconds on a long blank run."""
+    return "-" in line and not line.strip().strip("|-: \t")
+
 def render_markdown(md: str, base_dir: str|None=None) -> str:
+    return sanitize_html(_render_blocks(md.replace("\x00",""), base_dir))[0]
+
+def _render_blocks(md: str, base_dir: str|None=None, depth: int=0) -> str:
+    """Markdown to html that is NOT yet safe: callers pass it through sanitize_html."""
     lines=md.replace("\r\n","\n").split("\n"); out=[]; i=0
     while i<len(lines):
         line=lines[i]
@@ -126,10 +141,10 @@ def render_markdown(md: str, base_dir: str|None=None) -> str:
         if line.lstrip().startswith(">"):
             buf=[]
             while i<len(lines) and lines[i].lstrip().startswith(">"):
-                buf.append(re.sub(r"^\s*>\s?","",lines[i])); i+=1
-            out.append(f"<blockquote>{render_markdown(chr(10).join(buf),base_dir)}</blockquote>"); continue
+                buf.append(re.sub(r"^\s*>\s?" if depth<_MAX_QUOTE_DEPTH else r"^[\s>]+","",lines[i])); i+=1
+            out.append(f"<blockquote>{_render_blocks(chr(10).join(buf),base_dir,depth+1)}</blockquote>"); continue
         # table: header | sep
-        if "|" in line and i+1<len(lines) and re.match(r"^\s*\|?[\s:|-]+\|?\s*$", lines[i+1]) and "-" in lines[i+1]:
+        if "|" in line and i+1<len(lines) and _is_table_rule(lines[i+1]):
             def cells(r): return [c.strip() for c in r.strip().strip("|").split("|")]
             head=cells(line); aligns=[]
             for c in cells(lines[i+1]):
@@ -162,8 +177,11 @@ def render_markdown(md: str, base_dir: str|None=None) -> str:
         while i<len(lines) and lines[i].strip() and not re.match(r"^(#{1,6}\s|```|\s*([-*+]|\d+[.)])\s+|\s*>)", lines[i]):
             buf.append(lines[i]); i+=1
         out.append(f"<p>{_inline(' '.join(buf),base_dir)}</p>")
-    body, _ = sanitize_html("\n".join(out))
-    return body
+    return "\n".join(out)
+
+def _style_text(css: str) -> str:
+    """CSS that cannot close its own <style> tag. The backslash is a no-op escape in CSS."""
+    return re.sub(r"</(?=style)", r"<\\/", css, flags=re.I)
 
 @dataclass
 class MarkdownSource:
@@ -209,7 +227,7 @@ class MarkdownSource:
         body=render_markdown(md, base)
         w,h=self.estimate_size(md) if self.auto_size else (self.width,self.height)
         doc=(f"<!doctype html><html><head><meta charset='utf-8'>"
-             f"<style id='obsBrowserCustomStyle'>{css}</style></head>"
+             f"<style id='obsBrowserCustomStyle'>{_style_text(css)}</style></head>"
              f"<body>{body}</body></html>")
         return {"html":doc,"body":body,"css":css,"width":w,"height":h,
                 "version":self.version,"mode":self.mode,
@@ -220,7 +238,7 @@ class MarkdownSource:
         if self.css_path and not os.path.exists(self.css_path): d.append("css file missing")
         if self.theme not in THEMES and not self.css and not self.css_path: d.append(f"unknown theme {self.theme}")
         if self.width<=0 or self.height<=0: d.append("non-positive size")
-        _,notes=sanitize_html(self._read() if "file missing" not in d else "")
+        _,notes=sanitize_html(_render_blocks(self._read().replace("\x00","")) if "file missing" not in d else "")
         d+=notes
         return d
 

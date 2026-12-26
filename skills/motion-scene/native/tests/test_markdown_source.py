@@ -1,4 +1,4 @@
-import os, sys, tempfile, unittest
+import os, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__),".."))
 from markdown_source import *
 
@@ -87,5 +87,34 @@ class Attacks(unittest.TestCase):
    p=os.path.join(d,"t.md"); open(p,"w").write("<script>x</script>")
    self.assertIn("removed dangerous element", MarkdownSource(mode="file",path=p).diagnostics())
    self.assertIn("file missing", MarkdownSource(mode="file",path=p+"x").diagnostics())
+
+ def test_long_blank_run_after_a_table_header_is_fast(self):
+  t0=time.perf_counter(); render_markdown("a|b\n"+" "*20000+"x")
+  self.assertLess(time.perf_counter()-t0, 1.0)
+  self.assertIn("<table>", render_markdown("a|b\n:--|--:\n1|2")); self.assertNotIn("<table>", render_markdown("a|b\n | "))
+ def test_css_cannot_close_its_style_tag(self):
+  for css in ("b{}</style><script>alert(1)</script>","b{}</STYLE ><img src=x onerror=alert(1)>"):
+   h=MarkdownSource(text="x",css=css).render()["html"]
+   self.assertEqual(h.lower().count("</style"), 1); self.assertIn("</head><body><p>x</p></body>", h)
+  keep="@media (width < 600px){p{color:red}}"
+  self.assertIn(keep, MarkdownSource(text="x",css=keep).render()["html"])
+ def test_first_of_a_repeated_attribute_counts(self):
+  self.assertNotIn("<input", render_markdown("<input type=file type=checkbox>"))
+  self.assertEqual(sanitize_html('<a href="#a" href="#b">x</a>')[0], '<a href="#a">x</a>')
+ def test_unclosed_form_keeps_the_text_after_it(self):
+  h=render_markdown("a <form action=x> b\n\nafter"); self.assertIn("after", h); self.assertNotIn("<form", h)
+  self.assertTrue(any("unclosed <svg>" in n for n in MarkdownSource(text="<svg> b\n\nafter").diagnostics()))
+ def test_deep_quotes_do_not_crash(self):
+  h=render_markdown(">"*1200+" x"); self.assertIn("x", h); self.assertEqual(h.count("<blockquote>"), h.count("</blockquote>"))
+ def test_emphasis_leaves_addresses_alone(self):
+  self.assertIn('<a href="https://e.com/a__init__b*c*">doc <strong>b</strong></a>', render_markdown("[doc **b**](https://e.com/a__init__b*c*)"))
+  self.assertIn('src="a__b__c.png"', render_markdown("![i](a__b__c.png)")); self.assertIn("<code>**x**</code>", render_markdown("`**x**`"))
+ def test_diagnostics_describe_the_page(self):
+  self.assertEqual(MarkdownSource(text="```\n<script>\n```").diagnostics(), [])
+  self.assertIn("neutralised javascript: url", MarkdownSource(text="[x](javascript:alert(1))").diagnostics())
+ def test_style_cannot_cover_the_screen_or_load_images(self):
+  for st in ("position:fixed;inset:0","position:/**/fixed","background:image-set('http://e/x' 1x)"):
+   self.assertNotIn("style=", render_markdown(f'<div style="{st}">x</div>'))
+  self.assertIn('style="color:red"', render_markdown('<div style="color:red">x</div>'))
 
 if __name__=="__main__": unittest.main()
