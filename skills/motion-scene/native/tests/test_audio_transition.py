@@ -199,7 +199,7 @@ class TestDiagnosticsPresets(unittest.TestCase):
         brb = preset("brb")
         self.assertEqual(len(brb), 2)
         self.assertEqual(preset("intro_sting").on_enter.action, "ramp")
-        self.assertEqual(preset("mic_only_scene").on_leave.action, "restore")
+        self.assertTrue(preset("mic_only_scene").restore_on_leave)
         with self.assertRaises(ValueError):
             preset("nope")
 
@@ -214,6 +214,72 @@ class TestDiagnosticsPresets(unittest.TestCase):
         eng.scene_transition(brb, [], 2000)
         self.assertFalse(eng.state["Mic"].muted)
         self.assertEqual(eng.state["Music"].volume, 0.3)  # restored
+
+
+class TestScenesPutThingsBack(unittest.TestCase):
+    def test_mic_only_scene_gives_desktop_audio_back(self):
+        e = AudioTransitionEngine({"Desktop Audio": {"volume": 0.7}})
+        p = preset("mic_only_scene")
+        e.scene_transition([], [p], 0)
+        self.assertTrue(e.state["Desktop Audio"].muted)
+        e.scene_transition([p], [], 5000)
+        self.assertEqual((e.state["Desktop Audio"].muted, e.state["Desktop Audio"].volume), (False, 0.7))
+
+    def test_brb_leaves_an_already_muted_mic_muted(self):
+        for muted in (True, False):
+            e = AudioTransitionEngine({"Mic": {"muted": muted}, "Music": {}})
+            items = preset("brb")
+            e.scene_transition([], items, 0); self.assertTrue(e.state["Mic"].muted)
+            e.scene_transition(items, [], 9000)
+            self.assertEqual(e.state["Mic"].muted, muted)
+
+    def test_perceptual_fade_out_moves_in_even_db_steps(self):
+        e = AudioTransitionEngine({"Music": {}})
+        e.apply_effect("t", ("Music",), Effect("fade", rest_volume=0.0, duration_ms=1000), 0, "leave")
+        for ms, db in ((250, -15), (500, -30), (750, -45)):
+            self.assertAlmostEqual(linear_to_db(e.tick(ms)[0]["volume"]), db, places=6)
+        self.assertEqual(e.tick(1000)[0]["volume"], 0.0)
+
+    def test_perceptual_duck_between_two_audible_levels(self):
+        e = AudioTransitionEngine({"Music": {}})
+        e.apply_effect("t", ("Music",), Effect("fade", rest_volume=db_to_linear(-18), duration_ms=600), 0, "enter")
+        self.assertAlmostEqual(linear_to_db(e.tick(300)[0]["volume"]), -9, places=6)
+
+    def test_unregistered_source_is_never_driven_on_a_guess(self):
+        e = AudioTransitionEngine()
+        for action in ("fade", "ramp", "set", "unmute", "save", "restore"):
+            out = e.apply_effect("t", ("Mic",), Effect(action, rest_volume=0.5), 0, "enter")
+            self.assertEqual([sorted(i) for i in out], [["diagnostic", "reason", "source"]], action)
+        self.assertEqual((e.state, e.faders), ({}, {}))
+        self.assertEqual(e.apply_effect("t", ("Mic",), Effect("mute"), 0, "enter")[0]["muted"], True)
+
+    def test_nan_volume_is_refused(self):
+        nan = float("nan")
+        for call in (lambda: AudioTransitionEngine().register("M", nan), lambda: db_to_linear(nan)):
+            with self.assertRaises(ValueError): call()
+
+    def test_ramp_is_silent_before_it_unmutes(self):
+        e = AudioTransitionEngine({"Sting": {"muted": True}})
+        out = e.apply_effect("t", ("Sting",), Effect("ramp", rest_volume=0.9), 0, "enter")
+        self.assertEqual([i["reason"] for i in out], ["ramp:silence", "ramp:unmute"])
+
+    def test_two_ducked_scenes_in_a_row_do_not_pump(self):
+        def duck(name):
+            return item(name, enter=Effect("fade", rest_volume=0.2, duration_ms=500), restore=True)
+        e = AudioTransitionEngine({"Music": {"volume": 0.8}})
+        a, b = duck("a"), duck("b")
+        e.scene_transition([], [a], 0); e.tick(500)
+        out = e.scene_transition([a], [b], 1000) + e.tick(1200) + e.tick(1500)
+        self.assertLessEqual(max(i.get("volume", 0) for i in out), 0.2 + 1e-9)
+        e.scene_transition([b], [], 3000)
+        self.assertEqual(e.state["Music"].volume, 0.8)
+
+    def test_entering_twice_keeps_the_first_saved_level(self):
+        a = item("a", enter=Effect("set", rest_volume=0.2), restore=True)
+        e = AudioTransitionEngine({"Music": {"volume": 0.8}})
+        e.scene_transition([], [a], 0); e.scene_transition([], [a], 10)
+        e.scene_transition([a], [], 20)
+        self.assertEqual(e.state["Music"].volume, 0.8)
 
 
 if __name__ == "__main__":

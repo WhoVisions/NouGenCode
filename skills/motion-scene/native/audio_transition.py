@@ -29,9 +29,12 @@ from dataclasses import dataclass, field
 ACTIONS = ("none", "mute", "unmute", "fade", "ramp", "set", "save", "restore")
 CURVES = ("linear", "smooth", "perceptual")
 MAX_VOLUME = 1.0  # linear rest volume; >100% boost is a host decision
+FLOOR_DB = -60.0  # where a perceptual fade meets silence
 
 
 def clamp_volume(v):
+    if math.isnan(float(v)):
+        raise ValueError("volume is not a number")
     return max(0.0, min(MAX_VOLUME, float(v)))
 
 
@@ -58,9 +61,22 @@ def ease(curve, t):
             return 0.0
         if t >= 1:
             return 1.0
-        floor_db = -60.0
-        return 10 ** ((floor_db * (1.0 - t)) / 20.0)
+        return 10 ** ((FLOOR_DB * (1.0 - t)) / 20.0)
     raise ValueError(f"unknown curve {curve!r}; want one of {CURVES}")
+
+
+def fade_volume(curve, start, rest, t):
+    """Volume at ``t`` of a fade; endpoints exact. The perceptual curve moves in
+    equal dB steps in both directions, so a fade out is as even as a fade in."""
+    t = max(0.0, min(1.0, float(t)))
+    if t <= 0:
+        return start
+    if t >= 1:
+        return rest
+    if curve == "perceptual":
+        a, b = (max(FLOOR_DB, linear_to_db(v)) for v in (start, rest))
+        return 10 ** ((a + (b - a) * t) / 20.0)
+    return start + (rest - start) * ease(curve, t)
 
 
 @dataclass
@@ -142,6 +158,11 @@ class AudioTransitionEngine:
             self.state[source] = SourceState()
         return self.state[source]
 
+    @staticmethod
+    def _unregistered(source, act):
+        return {"source": source, "reason": f"{act}:unregistered",
+                "diagnostic": "source not registered, state unknown; no-op"}
+
     # -- faders ------------------------------------------------------------
     def _current_volume(self, source, now_ms):
         f = self.faders.get(source)
@@ -150,7 +171,7 @@ class AudioTransitionEngine:
         if f.duration_ms <= 0 or now_ms >= f.start_ms + f.duration_ms:
             return f.rest_volume
         t = (now_ms - f.start_ms) / f.duration_ms
-        return f.start_volume + (f.rest_volume - f.start_volume) * ease(f.curve, t)
+        return fade_volume(f.curve, f.start_volume, f.rest_volume, t)
 
     def tick(self, now_ms):
         """Advance faders; emit an intent per still-moving/finishing source."""
@@ -173,10 +194,15 @@ class AudioTransitionEngine:
     def apply_effect(self, transition_name, targets, effect, now_ms, phase):
         intents = []
         for source in targets:
-            st = self._ensure(source)
             act = effect.action
             if act == "none":
                 continue
+            if source not in self.state and act != "mute":
+                # Its real volume and mute are unknown. Guessing could blast
+                # music or open a muted mic; muting is the only safe action.
+                intents.append(self._unregistered(source, act))
+                continue
+            st = self._ensure(source)
             if act == "save":
                 self.saved[source] = SourceState(self._current_volume(source, now_ms),
                                                  st.muted)
@@ -218,14 +244,14 @@ class AudioTransitionEngine:
                 # from the volume it had reached at now_ms (fade) or from
                 # silence (ramp silences first, then adjusts up).
                 start = 0.0 if act == "ramp" else self._current_volume(source, now_ms)
+                if act == "ramp":  # silence before unmuting, or the old level pops
+                    st.volume = 0.0
+                    intents.append({"source": source, "volume": 0.0,
+                                    "reason": "ramp:silence"})
                 if effect.unmute and st.muted:
                     st.muted = False
                     intents.append({"source": source, "muted": False,
                                     "reason": f"{act}:unmute"})
-                if act == "ramp":
-                    st.volume = 0.0
-                    intents.append({"source": source, "volume": 0.0,
-                                    "reason": "ramp:silence"})
                 self.faders[source] = _Fader(source, start, effect.rest_volume,
                                              int(now_ms), effect.duration_ms,
                                              effect.curve, transition_name)
@@ -235,13 +261,24 @@ class AudioTransitionEngine:
         return intents
 
     # -- scene transitions ----------------------------------------------------
+    @staticmethod
+    def _hands_over(item, source, entering):
+        """True when the next scene does the same thing to ``source`` and restores
+        it later, so restoring in between would only make the level jump."""
+        return item.on_leave.action == "none" and any(
+            e.restore_on_leave and source in e.targets
+            and e.on_enter.action == item.on_enter.action for e in entering or [])
+
     def scene_transition(self, leaving, entering, now_ms):
         """leaving/entering: AudioTransition lists in scene-item order
         (bottom-to-top). Leaving scene is processed before entering."""
-        intents = []
+        intents, carried = [], {}
         for item in leaving or []:
             if item.restore_on_leave and item.name in self._restore_stack:
                 for source, prior in self._restore_stack.pop(item.name).items():
+                    if self._hands_over(item, source, entering):
+                        carried[source] = prior  # the next scene restores it instead
+                        continue
                     self.faders.pop(source, None)
                     st = self._ensure(source)
                     st.volume, st.muted = prior.volume, prior.muted
@@ -251,11 +288,12 @@ class AudioTransitionEngine:
             intents.extend(self.apply_effect(item.name, item.targets,
                                              item.on_leave, now_ms, "leave"))
         for item in entering or []:
-            if item.restore_on_leave:
+            # Entering twice must not save the already changed level as the prior one.
+            if item.restore_on_leave and item.name not in self._restore_stack:
                 self._restore_stack[item.name] = {
-                    s: SourceState(self._current_volume(s, now_ms),
-                                   self._ensure(s).muted)
-                    for s in item.targets}
+                    s: carried.get(s) or SourceState(self._current_volume(s, now_ms),
+                                                     self.state[s].muted)
+                    for s in item.targets if s in self.state}
             intents.extend(self.apply_effect(item.name, item.targets,
                                              item.on_enter, now_ms, "enter"))
         return intents
@@ -295,8 +333,9 @@ def preset(name):
             restore_on_leave=True)
     if name == "brb":
         return [
+            # restore, not unmute: a mic muted before the break stays muted after it
             AudioTransition("brb-mic", ("Mic",), on_enter=Effect("mute"),
-                            on_leave=Effect("unmute")),
+                            restore_on_leave=True),
             AudioTransition("brb-music", ("Music",),
                             on_enter=Effect("fade", rest_volume=0.8, duration_ms=1500),
                             restore_on_leave=True),
@@ -309,5 +348,5 @@ def preset(name):
     if name == "mic_only_scene":
         return AudioTransition(
             "mic-only", ("Desktop Audio",), on_enter=Effect("mute"),
-            on_leave=Effect("restore"))
+            restore_on_leave=True)
     raise ValueError(f"unknown preset {name!r}")

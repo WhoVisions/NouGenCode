@@ -41,3 +41,6 @@ intents += eng.tick(now_ms)   # each frame while active_fades()
 ```
 
 Tests: `native/tests/test_audio_transition.py` — 25/25.
+
+Register each source with its real volume and mute state first. For one that isn't
+registered, every action except `mute` returns a diagnostic and changes nothing.
