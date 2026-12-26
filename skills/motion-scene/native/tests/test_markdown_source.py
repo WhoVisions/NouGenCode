@@ -41,6 +41,28 @@ class T(unittest.TestCase):
    for src in ("//host/i.png", "\\\\host\\i.png"):
     h=render_markdown(f"![alt text]({src})", base)
     self.assertNotIn("<img", h, (base, src)); self.assertIn("alt text", h, (base, src))
+ def test_img_file_share_refused(self):
+  # A file: address with a host, or with four slashes, is a Windows network share.
+  for base in (None, "/vault", "C:\\vault"):
+   for src in ("file://host/share/i.png", "file:////host/share/i.png", "FILE://host/share/i.png",
+               "file:\\\\host\\share\\i.png", "file://localhost//host/share/i.png",
+               "file:///%5C%5Chost/share/i.png", "/\\host/i.png"):
+    h=render_markdown(f"![alt text]({src})", base)
+    self.assertNotIn("<img", h, (base, src)); self.assertIn("alt text", h, (base, src))
+ def test_img_local_file_address_kept(self):
+  for src in ("file:///C:/vault/i.png", "file://localhost/C:/vault/i.png", "file:/C:/vault/i.png",
+              "file://C:/vault/i.png", "file:///vault/i.png"):
+   self.assertIn(f'src="{src}"', render_markdown(f"![a]({src})", "/vault"), src)
+ def test_raw_html_img_share_refused(self):
+  # A raw <img> in the note never passes _img, so the sanitizer has to refuse it too.
+  for src in ("//host/i.png", "\\\\host\\i.png", "/\\host/i.png", "file://host/s/i.png",
+              "file:////host/s/i.png", "fi\tle://host/s/i.png"):
+   h,notes=sanitize_html(f'<img alt="a" src="{src}">')
+   self.assertIn('src="#"', h, src); self.assertNotIn("host", h, src)
+   self.assertIn("removed network share image address", notes, src)
+  h,notes=sanitize_html('<img src="file:///C:/vault/i.png"><img src="https://e.com/i.png">')
+  self.assertNotIn('src="#"', h); self.assertEqual(notes, [])
+  self.assertIn('href="//host/x"', sanitize_html('<a href="//host/x">l</a>')[0])   # links are left alone
  def test_img_web_and_absolute_unchanged(self):
   self.assertIn('src="https://e.com/i.png"', render_markdown("![a](https://e.com/i.png)", "/vault"))
   self.assertIn('src="/abs/i.png"', render_markdown("![a](/abs/i.png)", "/vault"))

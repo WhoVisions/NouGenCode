@@ -30,6 +30,25 @@ _ATTRS = frozenset("align alt checked class colspan data-level dir disabled heig
 _BAD_CSS = re.compile(r"url\s*\(|image-set|expression|javascript|@import|position\s*:\s*(?:fixed|sticky)|/\*|\\", re.I)
 _MAX_QUOTE_DEPTH = 20
 
+def _is_share(url: str) -> bool:
+    """Does this address name another machine once the page is loaded from a file?
+    //host/x, \\\\host\\x, file://host/x, file:////host/x and file://localhost//host/x
+    all open a Windows network share. file:///C:/x, file:/x, file://localhost/x and
+    file://C:/x stay on this machine."""
+    u = re.sub(r"[\x00-\x20\x7f-\x9f]", "", url).lower()
+    return any(_share_form(v.replace("\\", "/")) for v in (u, unquote(u)))
+
+def _share_form(u: str) -> bool:
+    if u.startswith("//"): return True
+    if not u.startswith("file:"): return False
+    rest = u[5:]; n = len(rest) - len(rest.lstrip("/"))
+    if n >= 4: return True
+    if n != 2: return False                                  # file:x, file:/x, file:///x are local
+    host, _, path = rest[2:].partition("/")
+    if re.fullmatch(r"[a-z][:|]", host): return False        # file://C:/x is read as a drive
+    if host in ("", "localhost"): return path.startswith("/")
+    return True
+
 def _safe_url(url: str, attr: str) -> bool:
     u = re.sub(r"[\x00-\x20\x7f-\x9f]", "", url).lower()   # browsers ignore these inside a scheme
     m = re.match(r"([a-z][a-z0-9+.-]*):", u)
@@ -58,6 +77,9 @@ class _Sanitizer(HTMLParser):
             if k not in _ATTRS: continue
             if v is None: kept.append(f" {k}"); continue
             if k in ("href","src") and not _safe_url(v,k): self._note("neutralised javascript: url"); v="#"
+            # An image loads with no click, so a share address in src would reach
+            # another machine as soon as the note opens. Links are left alone.
+            elif k=="src" and _is_share(v): self._note("removed network share image address"); v="#"
             if k=="style" and _BAD_CSS.search(v): self._note("removed unsafe style"); continue
             kept.append(f' {k}="{html.escape(v)}"')
         self.out.append(f"<{tag}{''.join(kept)}>")
@@ -112,10 +134,10 @@ def _inline(text: str, base_dir: str|None=None) -> str:
 
 def _img(m, base_dir):
     alt,src=m.group(1),m.group(2)
-    # //host/x (or \\host\x) is a network share once the page is loaded from a
-    # file: no image, the alt text stays.
-    if _unslash(src).startswith("//"): return alt
-    if base_dir and not re.match(r"^(https?:|data:|file:|/)", src):
+    # //host/x, \\host\x and file://host/x are a network share once the page is
+    # loaded from a file: no image, the alt text stays.
+    if _is_share(html.unescape(src)): return alt
+    if base_dir and not re.match(r"^(https?:|data:|file:|/)", src, re.I):
         # A relative image stays inside the note's folder. ../ steps, a drive
         # path (C:/other/x.png) and their percent-coded forms (%2e%2e/, which a
         # browser reads as ../) are refused: no image, the alt text stays.
