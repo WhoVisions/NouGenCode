@@ -13,6 +13,7 @@ from nougencode import lanes, nougen_mesh, siblings
 from nougencode import model_runner as mr
 from nougencode import recurse_engine, shards_bridge
 from nougencode import sweep as sw
+from nougencode.discovery.waterflow import WaterflowDiscovery
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "nougencode"
@@ -356,3 +357,17 @@ def test_normalize_host_follows_ollama_and_never_raises(raw, want):
 def test_a_failed_tool_call_is_an_error_even_with_structured_content():
     src = Path(lanes.nougen_mesh.__file__).read_text(encoding="utf-8")
     assert src.index('result.get("isError")') < src.index('result["structuredContent"]')
+
+
+@pytest.mark.parametrize("var", ["NOUGEN_OPEN_URL", "NOUGEN_LMSTUDIO_URL", "NOUGEN_OLLAMA_URL"])
+@pytest.mark.parametrize("bad", ["http://localhost:bad", "http://localhost:99999", "localhost:99999", "http://[::1"])
+def test_a_bad_address_never_stops_provider_discovery(fresh_box, monkeypatch, var, bad):
+    monkeypatch.setenv(var, bad)
+    monkeypatch.setattr(WaterflowDiscovery, "check_daemon", classmethod(lambda cls, host, port: False))
+    assert {"ollama", "lm_studio", "nougen_open"} <= set(WaterflowDiscovery.discover_providers())
+
+
+@pytest.mark.parametrize("var, read", [("NOUGEN_OPEN_URL", lanes.open_url), ("NOUGEN_LMSTUDIO_URL", lanes.lmstudio_url)])
+def test_an_address_without_a_scheme_is_dialable(fresh_box, monkeypatch, var, read):
+    monkeypatch.setenv(var, "localhost:8765")
+    assert read() == "http://localhost:8765"
