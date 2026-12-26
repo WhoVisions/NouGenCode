@@ -199,3 +199,16 @@ def test_csp_and_secret_gate():
     assert "https://*.confidence.dev" in csp_connect_src("EU")
     assert provider_secret_gate("server",True) and not provider_secret_gate("web",True)
     assert provider_secret_gate("web",False)
+
+
+def test_loopback_redirect_follows_spotify_rules():
+    for host, uri in (("127.0.0.1", "http://127.0.0.1:8888/callback"), ("::1", "http://[::1]:8888/callback")):
+        r = RedirectReceiver("http", host, port=8888)
+        assert r.uri == uri and r.matches(uri + "?code=a")
+        assert not r.matches(uri.replace("8888", "9999"))
+        assert not r.matches(uri.replace(":8888", ""))
+        assert not r.matches(uri.replace("8888", "bad"))
+    for bad in (lambda: RedirectReceiver("http", "localhost", port=8888),
+                lambda: RedirectReceiver("http", "127.0.0.1", port=0)):
+        try: bad(); raise AssertionError("accepted")
+        except ValueError: pass

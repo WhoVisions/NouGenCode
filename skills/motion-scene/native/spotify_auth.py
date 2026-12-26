@@ -18,18 +18,29 @@ class RedirectReceiver:
     """App must declare its own receiver (android-auth v5 invariant)."""
     scheme: str; host: str; path: str = "/callback"
     auto_verify: bool = False
+    port: int | None = None             # loopback: the port the app listens on
     def __post_init__(self):
         if not self.scheme or not self.host:
             raise ValueError("redirect scheme+host must be declared")
         if self.scheme == "https" and not self.auto_verify:
             raise ValueError("https redirect needs autoVerify app-links")
-        if self.scheme in ("http",) and self.host not in ("127.0.0.1", "localhost"):
-            raise ValueError("http redirect only loopback")
+        # Spotify refuses "localhost"; http is allowed for a loopback IP only.
+        if self.scheme == "http" and self.host not in ("127.0.0.1", "::1"):
+            raise ValueError("http redirect only loopback: 127.0.0.1 or ::1")
+        if self.port is not None and not 1 <= self.port <= 65535:
+            raise ValueError("redirect port must be 1..65535")
     @property
-    def uri(self): return f"{self.scheme}://{self.host}{self.path}"
+    def uri(self):
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        port = f":{self.port}" if self.port is not None else ""
+        return f"{self.scheme}://{host}{port}{self.path}"
     def matches(self, uri: str) -> bool:
-        p = urlparse(uri)
-        return (p.scheme, p.hostname, p.path) == (self.scheme, self.host, self.path)
+        try:
+            p = urlparse(uri)
+            got = (p.scheme, p.hostname, p.port, p.path)
+        except ValueError:              # malformed host or port
+            return False
+        return got == (self.scheme, self.host, self.port, self.path)
 
 def auth_surface(app_installed: bool, flavor: str = "auth") -> str:
     """Flavor fallback: auth->browser/custom-tab, store->play store.
