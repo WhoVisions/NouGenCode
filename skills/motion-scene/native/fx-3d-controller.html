@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- NouGen fx-3d preset controller. Drop beside fx-3d-engine.js in
+     ~/.nougen/stream/overlays/ or open as an OBS browser source.
+     Provenance: OBS 3d-effect.1692 invariants reversed native; no donor code. -->
+<html lang="en"><head><meta charset="utf-8">
+<title>NouGen FX-3D Controller</title>
+<style>
+  :root{--bg:#07090d;--panel:#10141c;--line:#1f2a3a;--ink:#e8f2ff;--mut:#8fa6bd;--acc:#39ff8e;--vio:#9d6bff}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.45 system-ui,sans-serif;display:grid;grid-template-columns:1fr 340px;min-height:100vh}
+  main{padding:28px;overflow:hidden}
+  h1{font-size:15px;letter-spacing:.22em;margin:0 0 4px}h1 b{color:var(--acc)}
+  .sub{color:var(--mut);margin:0 0 22px}
+  .stage{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;perspective:1200px}
+  .card{background:linear-gradient(150deg,#141c28,#0b0f16);border:1px solid var(--line);
+    border-radius:14px;padding:18px;min-height:150px;box-shadow:0 24px 60px #000a}
+  .card h2{margin:0 0 6px;font-size:12px;letter-spacing:.18em;color:var(--acc)}
+  .card p{color:var(--mut);margin:0}.card .big{font-size:34px;color:var(--ink);font-weight:700}
+  #lower{grid-column:1/-1;min-height:74px;border-left:4px solid var(--vio)}
+  aside{background:var(--panel);border-left:1px solid var(--line);padding:20px;overflow:auto}
+  aside h2{font-size:12px;letter-spacing:.18em;color:var(--mut);margin:18px 0 8px}
+  button{background:#182233;color:var(--ink);border:1px solid var(--line);border-radius:8px;
+    padding:7px 10px;margin:0 6px 6px 0;cursor:pointer}button:hover{border-color:var(--acc);color:var(--acc)}
+  .fx3d-row{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;margin:7px 0;color:var(--mut)}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  select{background:#182233;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+  textarea{width:100%;height:130px;background:#0b0f16;color:var(--acc);border:1px solid var(--line);
+    border-radius:10px;padding:10px;font:12px ui-monospace,monospace}
+  #diag{color:#ffb454;min-height:20px}
+</style></head><body>
+<main>
+  <h1>NOUGEN <b>FX-3D</b></h1>
+  <p class="sub">Native 3D overlay engine — GPU transform only. Pick a target, hit a preset, drag the sliders.</p>
+  <div class="stage">
+    <section class="card" id="show"><h2>#show</h2><div class="big">Main stage</div><p>Hero panel</p></section>
+    <section class="card" id="term"><h2>#term</h2><p>$ nougen shards search<br>▸ 258k memories, owned</p></section>
+    <section class="card" id="chat"><h2>#chat</h2><p>chat: that tilt is clean 🔥</p></section>
+    <section class="card" id="lower"><h2>#lower</h2><p>Dave — NouGenAi · owned intelligence</p></section>
+  </div>
+</main>
+<aside>
+  <h2>TARGET</h2>
+  <select id="target"><option>#show</option><option>#term</option><option>#chat</option><option>#lower</option></select>
+  <select id="mode"><option>perspective</option><option>orthographic</option></select>
+  <h2>PRESETS + SLIDERS</h2><div id="ctl"></div>
+  <h2>ANIMATE</h2>
+  <button id="flip">coin-flip</button><button id="float">idle-float</button><button id="stop">stop</button>
+  <p id="diag"></p>
+  <h2>fx_3d.json</h2><textarea id="json" readonly></textarea>
+</aside>
+<script src="fx-3d-engine.js"></script>
+<script>
+  const $ = (s) => document.querySelector(s);
+  let stopAnim = null, ctl = null;
+  function mount() {
+    $('#ctl').innerHTML = '';
+    ctl = NouGen3D.mountController($('#ctl'), {
+      target: $('#target').value,
+      onChange: (params) => {
+        $('#mode').value = params.mode;
+        $('#json').value = JSON.stringify({ targets: { [$('#target').value]: params } }, null, 2);
+        $('#diag').textContent = NouGen3D.diagnostics(params).fixes.join(' · ');
+      },
+    });
+  }
+  $('#target').addEventListener('change', mount);
+  $('#mode').addEventListener('change', (e) => {
+    ctl.setParams({ ...ctl.getParams(), mode: e.target.value });
+  });
+  $('#flip').onclick = () => { stopAnim?.(); stopAnim = NouGen3D.animate($('#target').value, 'coin-flip'); };
+  $('#float').onclick = () => { stopAnim?.(); stopAnim = NouGen3D.animate($('#target').value, 'idle-float'); };
+  $('#stop').onclick = () => { stopAnim?.(); mount(); };
+  mount();
+  NouGen3D.set('#term', 'isometric'); NouGen3D.set('#chat', 'card-tilt');
+</script></body></html>
