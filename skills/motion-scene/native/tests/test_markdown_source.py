@@ -55,4 +55,37 @@ class T(unittest.TestCase):
   s=MarkdownSource(text="a"); s.render(); v=s.version; s.text="b"; s.render(); self.assertGreater(s.version,v)
  def test_estimate_size_bounds(self):
   w,h=MarkdownSource(width=800).estimate_size("x"*500); self.assertLessEqual(w,800); self.assertGreater(h,0)
+class Attacks(unittest.TestCase):
+ """Parsed the way a browser would: nothing that can run or redirect may survive."""
+ BAD=['[x](javascript:alert(1))','![x](javascript:alert(1))','<img src="x"onerror=alert(1)>','<img src=x/onerror=alert(1)>',
+  '<a href="java&#115;cript:alert(1)">x</a>','<a href=javascript:alert(1)>x</a>','<a href="java\tscript:alert(1)">x</a>',
+  '<svg/onload=alert(1)>','<svg><script>alert(1)</script></svg>','<meta http-equiv="refresh" content="0;url=https://e.com">',
+  '<base href="https://e.com/">','<scr<script></script>ipt>alert(1)</scr<script></script>ipt>','<iframe srcdoc="<b>x"></iframe>',
+  '<b onclick="x()">x</b>','<form action="https://e.com"><input name=p></form>','<link rel=stylesheet href=//e.com/x.css>',
+  '<p style="background:url(https://e.com/t)">x</p>','<img src="data:text/html,x">','<math><mi xlink:href="javascript:x">','<script>alert(1)']
+ def test_no_active_html(self):
+  from html.parser import HTMLParser
+  for s in self.BAD:
+   found=[]
+   class P(HTMLParser):
+    def handle_starttag(self,tag,attrs):
+     if tag in ("script","svg","math","meta","base","iframe","form","link","object","embed","style"): found.append(tag)
+     for k,v in attrs:
+      u="".join((v or "").split()).lower()
+      if k.startswith("on") or k in ("srcdoc","action") or u.startswith(("javascript:","data:text")) or "url(" in u: found.append((k,v))
+   P().feed(render_markdown(s)); self.assertEqual(found,[],s)
+ def test_text_after_dropped_tag_is_kept(self):
+  h=render_markdown("a <script>x()</script> b\n\nnext"); self.assertIn("b",h); self.assertIn("<p>next</p>",h)
+ def test_ordinary_markup_survives(self):
+  self.assertIn('<img alt="a" src="data:image/png;base64,AAAA">', render_markdown("![a](data:image/png;base64,AAAA)"))
+  self.assertIn('href="mailto:a@b.co"', render_markdown("[m](mailto:a@b.co)"))
+  self.assertIn('href="notes/a.md#x:y"', render_markdown("[m](notes/a.md#x:y)"))
+  self.assertIn("a &lt; b &amp; c", render_markdown("a < b & c"))
+  self.assertIn("&lt;script&gt;", render_markdown("```\n<script>\n```\n\nafter")); self.assertIn("after", render_markdown("```\n<script>\n```\n\nafter"))
+ def test_file_mode_reports_what_was_removed(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=os.path.join(d,"t.md"); open(p,"w").write("<script>x</script>")
+   self.assertIn("removed dangerous element", MarkdownSource(mode="file",path=p).diagnostics())
+   self.assertIn("file missing", MarkdownSource(mode="file",path=p+"x").diagnostics())
+
 if __name__=="__main__": unittest.main()

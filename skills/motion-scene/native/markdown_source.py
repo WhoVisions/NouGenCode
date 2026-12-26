@@ -9,6 +9,7 @@ e.g. an Obsidian vault task list). GFM tables/strikethrough/tasklists.
 from __future__ import annotations
 import hashlib, html, math, os, re
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 
 DEFAULT_CSS = "body{margin:0;background:transparent;color:#fff;font-family:system-ui,sans-serif} ul.task-list{list-style:none;padding-left:0}"
 THEMES = {
@@ -17,19 +18,65 @@ THEMES = {
  "news": "body{margin:0;background:transparent;color:#fff;font:600 26px system-ui} h1{font-size:40px} a{color:#39ff6a}",
  "plain": DEFAULT_CSS,
 }
-_DANGEROUS = re.compile(r"<\s*(script|iframe|object|form)\b[^>]*>.*?</\s*\1\s*>|<\s*(?:embed|script|iframe)\b[^>]*>", re.I|re.S)
-_EVENT = re.compile(r"\son\w+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I)
-_JSURL = re.compile(r"(href|src)\s*=\s*([\"'])\s*javascript:[^\"']*\2", re.I)
+# Allowlist: anything not named here is dropped, so new browser features stay out by default.
+_TAGS = frozenset("a abbr b blockquote br code del details div em figcaption figure h1 h2 h3 h4 h5 h6 hr i img "
+                  "input ins kbd li mark ol p pre s small span strong sub summary sup table tbody td tfoot th "
+                  "thead tr u ul".split())
+_VOID = frozenset(("br", "hr", "img", "input"))
+_DROP_WITH_CONTENT = frozenset("form iframe math noscript object script select style svg template textarea title".split())
+_ATTRS = frozenset("align alt checked class colspan data-level dir disabled height href id lang open rowspan src "
+                   "start style title type width".split())
+_BAD_CSS = re.compile(r"url\s*\(|expression|javascript|@import|\\", re.I)
+
+def _safe_url(url: str, attr: str) -> bool:
+    u = re.sub(r"[\x00-\x20\x7f-\x9f]", "", url).lower()   # browsers ignore these inside a scheme
+    m = re.match(r"([a-z][a-z0-9+.-]*):", u)
+    if not m: return ":" not in re.split(r"[/?#]", u, maxsplit=1)[0]
+    return m.group(1) in ("http", "https", "mailto", "file") or (attr == "src" and u.startswith("data:image/"))
+
+class _Sanitizer(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out=[]; self.notes=[]; self.open=[]; self.dropping=[]
+    def _note(self, n):
+        if n not in self.notes: self.notes.append(n)
+    def handle_starttag(self, tag, attrs):
+        if self.dropping:
+            if tag==self.dropping[-1]: self.dropping.append(tag)
+            return
+        if tag in _DROP_WITH_CONTENT:
+            self._note("removed dangerous element"); self.dropping.append(tag); return
+        if tag not in _TAGS or (tag=="input" and (dict(attrs).get("type") or "").lower()!="checkbox"):
+            self._note("removed dangerous element"); return
+        kept=[]
+        for k,v in attrs:
+            if k.startswith("on"): self._note("removed event handler"); continue
+            if k not in _ATTRS: continue
+            if v is None: kept.append(f" {k}"); continue
+            if k in ("href","src") and not _safe_url(v,k): self._note("neutralised javascript: url"); v="#"
+            if k=="style" and _BAD_CSS.search(v): self._note("removed unsafe style"); continue
+            kept.append(f' {k}="{html.escape(v)}"')
+        self.out.append(f"<{tag}{''.join(kept)}>")
+        if tag not in _VOID: self.open.append(tag)
+    def handle_startendtag(self, tag, attrs):
+        if tag in _DROP_WITH_CONTENT:
+            if not self.dropping: self._note("removed dangerous element")
+            return
+        self.handle_starttag(tag, attrs)
+    def handle_endtag(self, tag):
+        if self.dropping:
+            if tag==self.dropping[-1]: self.dropping.pop()
+            return
+        if tag not in self.open: return
+        while True:                                       # close anything left open inside it
+            t=self.open.pop(); self.out.append(f"</{t}>")
+            if t==tag: return
+    def handle_data(self, data):
+        if not self.dropping: self.out.append(html.escape(data, quote=False))
 
 def sanitize_html(raw: str) -> tuple[str, list[str]]:
-    notes=[]
-    out=_DANGEROUS.sub("", raw)
-    if out!=raw: notes.append("removed dangerous element")
-    out2=_EVENT.sub("", out)
-    if out2!=out: notes.append("removed event handler")
-    out3=_JSURL.sub(r"\1=\2#\2", out2)
-    if out3!=out2: notes.append("neutralised javascript: url")
-    return out3, notes
+    p=_Sanitizer(); p.feed(raw); p.close()
+    return "".join(p.out)+"".join(f"</{t}>" for t in reversed(p.open)), p.notes
 
 def _inline(text: str, base_dir: str|None=None) -> str:
     # code spans first, protected
@@ -62,7 +109,6 @@ def _img(m, base_dir):
     return f'<img alt="{alt}" src="{src}">'
 
 def render_markdown(md: str, base_dir: str|None=None) -> str:
-    md,_=sanitize_html(md)
     lines=md.replace("\r\n","\n").split("\n"); out=[]; i=0
     while i<len(lines):
         line=lines[i]
@@ -174,7 +220,7 @@ class MarkdownSource:
         if self.css_path and not os.path.exists(self.css_path): d.append("css file missing")
         if self.theme not in THEMES and not self.css and not self.css_path: d.append(f"unknown theme {self.theme}")
         if self.width<=0 or self.height<=0: d.append("non-positive size")
-        _,notes=sanitize_html(self._read()) if self.mode=="text" else ("",[])
+        _,notes=sanitize_html(self._read() if "file missing" not in d else "")
         d+=notes
         return d
 
