@@ -55,6 +55,11 @@ class T(unittest.TestCase):
  def test_diagnostics_lists_every_bad_image_once(self):
   self.assertEqual(self._diag("![a](g1.png) ![b](g2.png) ![c](g1.png)"), ["image not found: g1.png","image not found: g2.png"])
   self.assertEqual(MarkdownSource(text="![a](rel.png)").diagnostics(), [])   # typed text has no folder to check
+ def test_byte_order_mark_does_not_hide_the_first_heading(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=os.path.join(d,"n.md")
+   with open(p,"w",encoding="utf-8-sig") as f: f.write("# hi")
+   self.assertEqual(MarkdownSource(mode="file",path=p).render()["body"], "<h1>hi</h1>")
  def test_local_img_base(self):
   self.assertIn("file:///vault/i.png", render_markdown("![a](i.png)", "/vault"))
  def test_local_img_base_windows_drive(self):

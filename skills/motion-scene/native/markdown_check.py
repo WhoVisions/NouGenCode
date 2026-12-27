@@ -31,7 +31,8 @@ def check_page(name: str, problems: list[str]) -> str:
 def write_page(src: MarkdownSource, folder: str) -> list[str]:
     """Write note.html and check.html into folder; the problems found."""
     problems=src.diagnostics()
-    note="" if "file missing" in problems or "css file missing" in problems else src.render()["html"]
+    try: note=src.render()["html"]
+    except (OSError,UnicodeError): note=""                  # the problems say why; never leave an old page up
     for name,text in (("note.html",note),("check.html",check_page(os.path.basename(src.path or "note"),problems))):
         tmp=os.path.join(folder,name+".tmp")
         with open(tmp,"w",encoding="utf-8") as f: f.write(text)

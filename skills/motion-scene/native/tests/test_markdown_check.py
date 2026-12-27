@@ -25,6 +25,19 @@ class T(unittest.TestCase):
   self.assertIn("Check again",page); self.assertIn("<h1>hi</h1>",self.read("note.html"))
   self.note("# ok"); mc.write_page(MarkdownSource(mode="file",path=self.p),self.d)
   self.assertIn("Ready to stream",self.read("check.html"))
+ def test_a_note_that_cannot_be_read_is_never_ready(self):
+  src=MarkdownSource(mode="file",path=self.p); self.note("# ok"); mc.write_page(src,self.d)
+  self.assertIn("Ready to stream",self.read("check.html"))
+  with open(self.p,"w",encoding="utf-16") as f: f.write("# hi")
+  self.assertEqual(mc.write_page(src,self.d),["note is not saved as UTF-8"])
+  self.assertIn("note is not saved as UTF-8",self.read("check.html")); self.assertNotIn("Ready to stream",self.read("check.html"))
+  self.assertEqual(self.read("note.html"),""); self.assertEqual(self.once(),(1,"note is not saved as UTF-8"))
+  self.p=self.d; self.assertEqual(self.once(),(1,"note cannot be read"))       # a folder
+ def test_a_css_file_that_cannot_be_read_is_reported(self):
+  self.note("# ok"); css=os.path.join(self.d,"s.css")
+  with open(css,"w",encoding="utf-16") as f: f.write("body{}")
+  self.assertEqual(self.once("--css",css),(1,"css file is not saved as UTF-8"))
+  self.assertEqual(mc.write_page(MarkdownSource(mode="file",path=self.p,css_path=css),self.d),["css file is not saved as UTF-8"])
  def test_page_survives_a_missing_note(self):
   self.assertEqual(mc.write_page(MarkdownSource(mode="file",path=self.p),self.d),["file missing"]); self.assertEqual(self.read("note.html"),"")
 

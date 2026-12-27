@@ -238,6 +238,12 @@ def _find_files(names: set[str], base_dir: str) -> dict[str, str]:
 def _file_name(address: str) -> str:
     return posixpath.basename(re.sub(r"^\s*file:", "", _unslash(unquote(address)), flags=re.I)).strip().lower()
 
+def _unreadable(what: str, read) -> list[str]:
+    try: read()
+    except UnicodeError: return [f"{what} is not saved as UTF-8"]
+    except OSError: return [f"{what} cannot be read"]
+    return []
+
 def _image_problems(images: list[tuple[str, str]], base_dir: str|None=None) -> list[str]:
     """One line for each image that will not show, with its address as the note has
     it, and where a file of that name is in the note's folder when there is one."""
@@ -351,7 +357,7 @@ class MarkdownSource:
     def _read(self):
         if self.mode=="file":
             if not self.path: raise ValueError("file mode needs path")
-            with open(self.path, encoding="utf-8") as f: return f.read()
+            with open(self.path, encoding="utf-8-sig") as f: return f.read()
         return self.text
     def _folder(self) -> str|None:
         """The note's own folder, which its relative images belong to."""
@@ -390,7 +396,10 @@ class MarkdownSource:
         if self.css_path and not os.path.exists(self.css_path): d.append("css file missing")
         if self.theme not in THEMES and not self.css and not self.css_path: d.append(f"unknown theme {self.theme}")
         if self.width<=0 or self.height<=0: d.append("non-positive size")
+        if self.css_path and "css file missing" not in d: d+=_unreadable("css file", self._css)
         if "file missing" in d: return d
+        unread=_unreadable("note", self._read)
+        if unread: return d+unread
         p=_sanitize(_render_blocks(self._read().replace("\x00",""), _AS_WRITTEN), self._folder())
         # these two notes give way to a line that names the image
         d+=[n for n in p.notes if n not in (_NOTE_SHARE, _NOTE_OUTSIDE)]
