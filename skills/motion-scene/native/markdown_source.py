@@ -163,12 +163,20 @@ def _local_src(rel: str, base_dir: str) -> str|None:
     base=posixpath.normpath(_unslash(base_dir))
     joined=_inside(base, rel)
     if joined is None or _inside(base, unquote(rel)) is None: return None
+    if _steps_back_after_mark(rel): return None
     # # ? space and the like in a folder or file name are percent-coded, or
     # the browser cuts the address there. % is left alone: my%20pic.png works.
     joined=quote(joined, safe="/:%")
     # A file URL uses forward slashes and starts at a root slash, also for
     # a Windows drive path: file:///C:/vault/i.png, never file://C:\\vault\\i.png.
     return "file://"+(joined if joined.startswith("/") else "/"+joined)
+
+def _steps_back_after_mark(rel: str) -> bool:
+    """True for a.png?x=../../y and the like. ? and # are file name characters
+    here, so a .. step after one would load some other file than the one named."""
+    parts=_unslash(rel).split("/")
+    first=next((i for i,p in enumerate(parts) if "?" in p or "#" in p), len(parts))
+    return any(unquote(p)==".." for p in parts[first+1:])
 
 def _unslash(path: str) -> str:
     return path.replace("\\", "/")
