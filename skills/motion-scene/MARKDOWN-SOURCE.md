@@ -22,6 +22,8 @@ instead of a barely-configurable text source or static image blocks.
   object/embed/form, event handlers, javascript: URLs stripped.
 - `auto_size`: deterministic size hint for resize-to-content; host measures
   real DOM and applies (donor needed an obs-browser resize patch).
-- Diagnostics: missing file/css, unknown theme, bad size, sanitized bits.
+- Diagnostics: missing file/css, unknown theme, bad size, sanitized bits, and
+  each image that will not show, by address and reason (not found, outside
+  the note's folder, on another machine).
 
 Code: `native/markdown_source.py`, 26 tests.
