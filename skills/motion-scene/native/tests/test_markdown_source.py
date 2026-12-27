@@ -30,6 +30,22 @@ class T(unittest.TestCase):
                    ("//host/x.png","image is on another machine"),("file://host/x.png","image is on another machine"),
                    ("gone.png","image not found"),("file:///no/such/x.png","image not found")):
     self.assertEqual(self._diag(form%src), [f"{why}: {src}"], form%src)
+ def test_diagnostics_says_where_the_image_is(self):
+  with tempfile.TemporaryDirectory() as d:
+   for f in ("pics/deep/My Pic.png","pics/My Pic.png",".trash/old.png"):
+    os.makedirs(os.path.dirname(os.path.join(d,f)),exist_ok=True); open(os.path.join(d,f),"wb").close()
+   p=os.path.join(d,"n.md")
+   for src,why in (("my%20pic.png","image not found"),("../../My%20Pic.png","image is outside the note folder"),("//host/My%20Pic.png","image is on another machine")):
+    with open(p,"w",encoding="utf-8") as f: f.write(f"![a]({src})")
+    self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), [f"{why}: {src} (use pics/My%20Pic.png)"])
+   with open(p,"w",encoding="utf-8") as f: f.write("![a](pics/My%20Pic.png)")      # the suggestion works as written
+   self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), [])
+   with open(p,"w",encoding="utf-8") as f: f.write("![a](old.png)")
+   self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), ["image not found: old.png"])
+ def test_diagnostics_names_an_empty_and_a_relative_file_address(self):
+  self.assertEqual(self._diag('<img src="">'), ["image has no address"])
+  self.assertEqual(self._diag("![a](file:../x.png)"), ["image has a relative file: address, which is not loaded: file:../x.png"])
+  self.assertEqual(self._diag("![a](file:i.png)",("i.png",)), ["image has a relative file: address, which is not loaded: file:i.png (use i.png)"])
  def test_diagnostics_names_a_drive_path(self):
   for form in ("![a](%s)", "<img src='%s'>"):
    self.assertIn("image has a drive path, which is not loaded: C:/o/x.png", self._diag(form%"C:/o/x.png"))
@@ -39,6 +55,11 @@ class T(unittest.TestCase):
  def test_diagnostics_lists_every_bad_image_once(self):
   self.assertEqual(self._diag("![a](g1.png) ![b](g2.png) ![c](g1.png)"), ["image not found: g1.png","image not found: g2.png"])
   self.assertEqual(MarkdownSource(text="![a](rel.png)").diagnostics(), [])   # typed text has no folder to check
+ def test_byte_order_mark_does_not_hide_the_first_heading(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=os.path.join(d,"n.md")
+   with open(p,"w",encoding="utf-8-sig") as f: f.write("# hi")
+   self.assertEqual(MarkdownSource(mode="file",path=p).render()["body"], "<h1>hi</h1>")
  def test_local_img_base(self):
   self.assertIn("file:///vault/i.png", render_markdown("![a](i.png)", "/vault"))
  def test_local_img_base_windows_drive(self):
