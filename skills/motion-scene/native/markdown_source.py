@@ -7,6 +7,7 @@ Text mode (typed, live) or file mode (.md on disk, updates on save,
 e.g. an Obsidian vault task list). GFM tables/strikethrough/tasklists.
 """
 from __future__ import annotations
+import stat
 import hashlib, html, math, os, posixpath, re
 from urllib.parse import quote, unquote, urlsplit
 from dataclasses import dataclass, field
@@ -229,11 +230,17 @@ def _find_files(names: set[str], base_dir: str) -> dict[str, str]:
             for e in entries:
                 seen+=1
                 if e.is_dir(follow_symlinks=False):
-                    if not e.name.startswith("."): below.append(e.path)
+                    if not (e.name.startswith(".") or _is_junction(e)): below.append(e.path)
                 elif e.name.lower() in names: found.setdefault(e.name.lower(), _unslash(os.path.relpath(e.path, base_dir)))
             if seen>=_FIND_LIMIT: break
         level=below
     return found
+
+def _is_junction(entry) -> bool:
+    """A Windows junction: a link to a folder that is_dir() still calls a folder.
+    Other reparse points (OneDrive folders) are ordinary folders and are entered."""
+    tag=getattr(entry.stat(follow_symlinks=False), "st_reparse_tag", 0)
+    return tag!=0 and tag==getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", None)
 
 def _file_name(address: str) -> str:
     return posixpath.basename(re.sub(r"^\s*file:", "", _unslash(unquote(address)), flags=re.I)).strip().lower()

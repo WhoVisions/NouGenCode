@@ -42,3 +42,15 @@ class T(unittest.TestCase):
   self.assertEqual(mc.write_page(MarkdownSource(mode="file",path=self.p),self.d),["file missing"]); self.assertEqual(self.read("note.html"),"")
 
 if __name__=="__main__": unittest.main()
+
+
+import pytest
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions are a Windows thing")
+def test_find_files_does_not_enter_a_junction(tmp_path):
+    import _winapi
+    import markdown_source
+    note = tmp_path / "note"; other = tmp_path / "other"
+    note.mkdir(); other.mkdir(); (other / "far.png").write_bytes(b"x")
+    _winapi.CreateJunction(str(other), str(note / "jump"))
+    (note / "real").mkdir(); (note / "real" / "near.png").write_bytes(b"x")
+    assert markdown_source._find_files({"far.png", "near.png"}, str(note)) == {"near.png": "real/near.png"}
