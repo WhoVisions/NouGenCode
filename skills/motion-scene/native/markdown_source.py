@@ -8,7 +8,7 @@ e.g. an Obsidian vault task list). GFM tables/strikethrough/tasklists.
 """
 from __future__ import annotations
 import hashlib, html, math, os, posixpath, re
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -72,10 +72,14 @@ def _safe_url(url: str, attr: str) -> bool:
     if not m: return ":" not in re.split(r"[/?#]", u, maxsplit=1)[0]
     return m.group(1) in ("http", "https", "mailto", "file") or (attr == "src" and u.startswith("data:image/"))
 
+_NOTE_SHARE = "removed network share image address"
+_NOTE_OUTSIDE = "removed image address outside the note folder"
+
 class _Sanitizer(HTMLParser):
     def __init__(self, base_dir: str|None=None):
         super().__init__(convert_charrefs=True)
         self.out=[]; self.notes=[]; self.open=[]; self.dropping=[]; self.base_dir=base_dir
+        self.images=[]                                    # (address in the note, address on the page)
     def _note(self, n):
         if n not in self.notes: self.notes.append(n)
     def handle_starttag(self, tag, attrs):
@@ -93,15 +97,17 @@ class _Sanitizer(HTMLParser):
             if k.startswith("on"): self._note("removed event handler"); continue
             if k not in _ATTRS: continue
             if v is None: kept.append(f" {k}"); continue
+            written=v
             if k in ("href","src") and not _safe_url(v,k): self._note("neutralised javascript: url"); v="#"
             # An image loads with no click, so a share address in src would reach
             # another machine as soon as the note opens. Links are left alone.
-            elif k=="src" and _is_share(v): self._note("removed network share image address"); v="#"
+            elif k=="src" and _is_share(v): self._note(_NOTE_SHARE); v="#"
             # A raw <img> in the note never passes _img, so a relative src gets the
             # same rule here: it stays inside the note's folder or it is removed.
             elif k=="src" and self.base_dir and not _ABS_SRC.match(v):
                 v=_local_src(v, self.base_dir)
-                if v is None: self._note("removed image address outside the note folder"); v="#"
+                if v is None: self._note(_NOTE_OUTSIDE); v="#"
+            if tag=="img" and k=="src": self.images.append((written, v))
             if k=="style" and _BAD_CSS.search(v): self._note("removed unsafe style"); continue
             kept.append(f' {k}="{html.escape(v)}"')
         self.out.append(f"<{tag}{''.join(kept)}>")
@@ -122,11 +128,15 @@ class _Sanitizer(HTMLParser):
     def handle_data(self, data):
         if not self.dropping: self.out.append(html.escape(data, quote=False))
 
+def _sanitize(raw: str, base_dir: str|None) -> _Sanitizer:
+    p=_Sanitizer(base_dir); p.feed(raw); p.close()
+    if p.dropping: p._note(f"unclosed <{p.dropping[0]}> hides the rest of the document")
+    return p
+
 def sanitize_html(raw: str, base_dir: str|None=None) -> tuple[str, list[str]]:
     """Safe html and the notes on what was removed. With base_dir, a relative
     image address is tied to that folder and one that leaves it is removed."""
-    p=_Sanitizer(base_dir); p.feed(raw); p.close()
-    if p.dropping: p._note(f"unclosed <{p.dropping[0]}> hides the rest of the document")
+    p=_sanitize(raw, base_dir)
     return "".join(p.out)+"".join(f"</{t}>" for t in reversed(p.open)), p.notes
 
 def _inline(text: str, base_dir: str|None=None) -> str:
@@ -160,11 +170,15 @@ def _img(m, base_dir):
     alt,src=m.group(1),m.group(2)
     # //host/x, \\host\x and file://host/x are a network share once the page is
     # loaded from a file: no image, the alt text stays.
-    if _is_share(html.unescape(src)): return alt
+    if base_dir!=_AS_WRITTEN and _is_share(html.unescape(src)): return alt
     if base_dir and not _ABS_SRC.match(src):
         src=_local_src(html.unescape(src), base_dir)        # the text was escaped before this point
         if src is None: return alt
     return f'<img alt="{alt}" src="{src}">'
+
+# In place of a folder: leave every image address as the note has it. Only for
+# diagnostics(), which names the bad ones; the sanitizer still runs after it.
+_AS_WRITTEN = ()
 
 _ABS_SRC = re.compile(r"^(https?:|data:|file:|/|#)", re.I)   # not relative: left as written
 
@@ -175,12 +189,20 @@ def _local_src(rel: str, base_dir: str) -> str|None:
     base=posixpath.normpath(_unslash(base_dir))
     joined=_inside(base, rel)
     if joined is None or _inside(base, unquote(rel)) is None: return None
+    if _steps_back_after_mark(rel): return None
     # # ? space and the like in a folder or file name are percent-coded, or
     # the browser cuts the address there. % is left alone: my%20pic.png works.
     joined=quote(joined, safe="/:%")
     # A file URL uses forward slashes and starts at a root slash, also for
     # a Windows drive path: file:///C:/vault/i.png, never file://C:\\vault\\i.png.
     return "file://"+(joined if joined.startswith("/") else "/"+joined)
+
+def _steps_back_after_mark(rel: str) -> bool:
+    """True for a.png?x=../../y and the like. ? and # are file name characters
+    here, so a .. step after one would load some other file than the one named."""
+    parts=_unslash(rel).split("/")
+    first=next((i for i,p in enumerate(parts) if "?" in p or "#" in p), len(parts))
+    return any(unquote(p)==".." for p in parts[first+1:])
 
 def _unslash(path: str) -> str:
     return path.replace("\\", "/")
@@ -192,6 +214,24 @@ def _inside(base: str, rel: str) -> str|None:
     if rel.startswith("/") or re.match(r"^[A-Za-z]:", rel): return None
     full=posixpath.normpath(posixpath.join(base, rel))
     return full if full==base or full.startswith(base.rstrip("/")+"/") else None
+
+def _image_problems(images: list[tuple[str, str]]) -> list[str]:
+    """One line for each image that will not show, with its address as the note has it."""
+    d=[]
+    for written,src in images:
+        if _is_share(written): why="image is on another machine"
+        elif re.match(r"^[A-Za-z]:[\\/]", written): why="image has a drive path, which is not loaded"
+        elif src=="#" and not _ABS_SRC.match(written) and _safe_url(written,"src"): why="image is outside the note folder"
+        elif src.lower().startswith("file:") and not os.path.isfile(_file_path(src)): why="image not found"
+        else: continue
+        line=f"{why}: {written if len(written)<=120 else written[:117]+'...'}"
+        if line not in d: d.append(line)
+    return d
+
+def _file_path(url: str) -> str:
+    """The path on this machine that a file URL opens."""
+    path=unquote(urlsplit(url).path)
+    return path[1:] if re.match(r"^/[A-Za-z]:", path) else path
 
 def _is_table_rule(line: str) -> bool:
     """A |---|:-:| row. A set test, because a regex here backtracks for seconds on a long blank run."""
@@ -281,6 +321,9 @@ class MarkdownSource:
             if not self.path: raise ValueError("file mode needs path")
             with open(self.path, encoding="utf-8") as f: return f.read()
         return self.text
+    def _folder(self) -> str|None:
+        """The note's own folder, which its relative images belong to."""
+        return os.path.dirname(os.path.abspath(self.path)) if self.mode=="file" and self.path else None
     def _css(self):
         if self.css_path:
             with open(self.css_path, encoding="utf-8") as f: return f.read()
@@ -301,8 +344,7 @@ class MarkdownSource:
     def render(self) -> dict:
         md=self._read(); css=self._css()
         self.poll()
-        base=os.path.dirname(os.path.abspath(self.path)) if self.mode=="file" and self.path else None
-        body=render_markdown(md, base)
+        body=render_markdown(md, self._folder())
         w,h=self.estimate_size(md) if self.auto_size else (self.width,self.height)
         doc=(f"<!doctype html><html><head><meta charset='utf-8'>"
              f"<style id='obsBrowserCustomStyle'>{_style_text(css)}</style></head>"
@@ -316,8 +358,11 @@ class MarkdownSource:
         if self.css_path and not os.path.exists(self.css_path): d.append("css file missing")
         if self.theme not in THEMES and not self.css and not self.css_path: d.append(f"unknown theme {self.theme}")
         if self.width<=0 or self.height<=0: d.append("non-positive size")
-        _,notes=sanitize_html(_render_blocks(self._read().replace("\x00","")) if "file missing" not in d else "")
-        d+=notes
+        if "file missing" in d: return d
+        p=_sanitize(_render_blocks(self._read().replace("\x00",""), _AS_WRITTEN), self._folder())
+        # these two notes give way to a line that names the image
+        d+=[n for n in p.notes if n not in (_NOTE_SHARE, _NOTE_OUTSIDE)]
+        d+=_image_problems(p.images)
         return d
 
 def preset(name: str, **kw) -> MarkdownSource:
