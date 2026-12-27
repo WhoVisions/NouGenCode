@@ -195,17 +195,47 @@ def _inside(base: str, rel: str) -> str|None:
     full=posixpath.normpath(posixpath.join(base, rel))
     return full if full==base or full.startswith(base.rstrip("/")+"/") else None
 
-def _image_problems(images: list[tuple[str, str]]) -> list[str]:
-    """One line for each image that will not show, with its address as the note has it."""
-    d=[]
+_FIND_LIMIT = 20000                                       # files looked at, so a huge vault cannot stall the check
+
+def _find_files(names: set[str], base_dir: str) -> dict[str, str]:
+    """Where each file name is inside base_dir: lower-case name -> relative path,
+    the one nearest the note. Hidden folders and links are not entered."""
+    found={}; seen=0; level=[base_dir]
+    while level and seen<_FIND_LIMIT and len(found)<len(names):
+        below=[]
+        for folder in level:
+            try: entries=sorted(os.scandir(folder), key=lambda e: e.name)
+            except OSError: continue
+            for e in entries:
+                seen+=1
+                if e.is_dir(follow_symlinks=False):
+                    if not e.name.startswith("."): below.append(e.path)
+                elif e.name.lower() in names: found.setdefault(e.name.lower(), _unslash(os.path.relpath(e.path, base_dir)))
+            if seen>=_FIND_LIMIT: break
+        level=below
+    return found
+
+def _file_name(address: str) -> str:
+    return posixpath.basename(_unslash(unquote(address))).lower()
+
+def _image_problems(images: list[tuple[str, str]], base_dir: str|None=None) -> list[str]:
+    """One line for each image that will not show, with its address as the note has
+    it, and where a file of that name is in the note's folder when there is one."""
+    bad=[]
     for written,src in images:
         if _is_share(written): why="image is on another machine"
         elif re.match(r"^[A-Za-z]:[\\/]", written): why="image has a drive path, which is not loaded"
         elif src=="#" and not _ABS_SRC.match(written) and _safe_url(written,"src"): why="image is outside the note folder"
         elif src.lower().startswith("file:") and not os.path.isfile(_file_path(src)): why="image not found"
         else: continue
-        line=f"{why}: {written if len(written)<=120 else written[:117]+'...'}"
-        if line not in d: d.append(line)
+        if (why,written) not in bad: bad.append((why,written))
+    names={_file_name(w) for _,w in bad}-{""}
+    found=_find_files(names, base_dir) if base_dir and names else {}
+    d=[]
+    for why,written in bad:
+        at=found.get(_file_name(written))
+        d.append(f"{why}: {written if len(written)<=120 else written[:117]+'...'}"
+                 +(f" (use {quote(at, safe='/')})" if at else ""))
     return d
 
 def _file_path(url: str) -> str:
@@ -342,7 +372,7 @@ class MarkdownSource:
         p=_sanitize(_render_blocks(self._read().replace("\x00",""), _AS_WRITTEN), self._folder())
         # these two notes give way to a line that names the image
         d+=[n for n in p.notes if n not in (_NOTE_SHARE, _NOTE_OUTSIDE)]
-        d+=_image_problems(p.images)
+        d+=_image_problems(p.images, self._folder())
         return d
 
 def preset(name: str, **kw) -> MarkdownSource:

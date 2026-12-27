@@ -30,6 +30,18 @@ class T(unittest.TestCase):
                    ("//host/x.png","image is on another machine"),("file://host/x.png","image is on another machine"),
                    ("gone.png","image not found"),("file:///no/such/x.png","image not found")):
     self.assertEqual(self._diag(form%src), [f"{why}: {src}"], form%src)
+ def test_diagnostics_says_where_the_image_is(self):
+  with tempfile.TemporaryDirectory() as d:
+   for f in ("pics/deep/My Pic.png","pics/My Pic.png",".trash/old.png"):
+    os.makedirs(os.path.dirname(os.path.join(d,f)),exist_ok=True); open(os.path.join(d,f),"wb").close()
+   p=os.path.join(d,"n.md")
+   for src,why in (("my%20pic.png","image not found"),("../../My%20Pic.png","image is outside the note folder"),("//host/My%20Pic.png","image is on another machine")):
+    with open(p,"w",encoding="utf-8") as f: f.write(f"![a]({src})")
+    self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), [f"{why}: {src} (use pics/My%20Pic.png)"])
+   with open(p,"w",encoding="utf-8") as f: f.write("![a](pics/My%20Pic.png)")      # the suggestion works as written
+   self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), [])
+   with open(p,"w",encoding="utf-8") as f: f.write("![a](old.png)")
+   self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), ["image not found: old.png"])
  def test_diagnostics_names_a_drive_path(self):
   for form in ("![a](%s)", "<img src='%s'>"):
    self.assertIn("image has a drive path, which is not loaded: C:/o/x.png", self._diag(form%"C:/o/x.png"))

@@ -24,6 +24,10 @@ instead of a barely-configurable text source or static image blocks.
   real DOM and applies (donor needed an obs-browser resize patch).
 - Diagnostics: missing file/css, unknown theme, bad size, sanitized bits, and
   each image that will not show, by address and reason (not found, outside
-  the note's folder, on another machine).
+  the note's folder, on another machine), with the right path when a file of
+  that name is elsewhere in the note's folder.
+- Check page: `python native/markdown_check.py note.md` opens the note as the
+  stream shows it beside its problems, with a Check again button. `--once`
+  prints the problems and exits 1 if there are any.
 
 Code: `native/markdown_source.py`, 26 tests.
