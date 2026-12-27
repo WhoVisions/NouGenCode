@@ -215,6 +215,13 @@ class Attacks(unittest.TestCase):
  def test_diagnostics_describe_the_page(self):
   self.assertEqual(MarkdownSource(text="```\n<script>\n```").diagnostics(), [])
   self.assertIn("neutralised javascript: url", MarkdownSource(text="[x](javascript:alert(1))").diagnostics())
+ def test_img_dot_steps_after_query_or_hash_are_refused(self):
+  for src in ("a.png?x=../../y", "a.png#../../y", "a.png?x=y/..", "a.png?x=/%2e%2e/y", "a.png?x=\\..\\y"):
+   h=render_markdown(f'<img src="{src}">', "/vault")
+   self.assertIn('src="#"', h, src); self.assertNotIn("/vault/y", h, src)
+   self.assertNotIn("<img", render_markdown(f"![a]({src})", "/vault"), src)
+  for src, kept in (("a.png?v=2", "a.png%3Fv%3D2"), ("v#1/i.png", "v%231/i.png"), ("why?/i.png", "why%3F/i.png")):
+   self.assertIn(f'src="file:///vault/{kept}"', render_markdown(f"![a]({src})", "/vault"), src)
  def test_style_cannot_cover_the_screen_or_load_images(self):
   for st in ("position:fixed;inset:0","position:/**/fixed","background:image-set('http://e/x' 1x)"):
    self.assertNotIn("style=", render_markdown(f'<div style="{st}">x</div>'))
