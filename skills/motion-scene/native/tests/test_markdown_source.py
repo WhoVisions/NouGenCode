@@ -18,6 +18,27 @@ class T(unittest.TestCase):
  def test_inline_code(self): self.assertIn("<code>a&lt;b</code>", render_markdown("`a<b`"))
  def test_link_img(self):
   h=render_markdown("[t](https://e.com) ![a](i.png)"); self.assertIn('href="https://e.com"',h); self.assertIn('src="i.png"',h)
+ def _diag(self, body, files=()):
+  with tempfile.TemporaryDirectory() as d:
+   for f in files: open(os.path.join(d,f),"wb").close()
+   p=os.path.join(d,"n.md")
+   with open(p,"w",encoding="utf-8") as f: f.write(body)
+   return MarkdownSource(mode="file",path=p).diagnostics()
+ def test_diagnostics_names_each_image_that_will_not_show(self):
+  for form in ("![a](%s)", '<img src="%s">'):
+   for src,why in (("../../x.png","image is outside the note folder"),("%2e%2e/x.png","image is outside the note folder"),
+                   ("//host/x.png","image is on another machine"),("file://host/x.png","image is on another machine"),
+                   ("gone.png","image not found"),("file:///no/such/x.png","image not found")):
+    self.assertEqual(self._diag(form%src), [f"{why}: {src}"], form%src)
+ def test_diagnostics_names_a_drive_path(self):
+  for form in ("![a](%s)", "<img src='%s'>"):
+   self.assertIn("image has a drive path, which is not loaded: C:/o/x.png", self._diag(form%"C:/o/x.png"))
+ def test_diagnostics_is_quiet_for_images_that_show(self):
+  self.assertEqual(self._diag("![a](my%20pic.png) ![b](c#1.png) ![w](https://x.y/z.png)\n\n<img src='i.png'>\n\n`![q](gone.png)`",
+                              ("my pic.png","c#1.png","i.png")), [])
+ def test_diagnostics_lists_every_bad_image_once(self):
+  self.assertEqual(self._diag("![a](g1.png) ![b](g2.png) ![c](g1.png)"), ["image not found: g1.png","image not found: g2.png"])
+  self.assertEqual(MarkdownSource(text="![a](rel.png)").diagnostics(), [])   # typed text has no folder to check
  def test_local_img_base(self):
   self.assertIn("file:///vault/i.png", render_markdown("![a](i.png)", "/vault"))
  def test_local_img_base_windows_drive(self):
