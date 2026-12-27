@@ -13,12 +13,28 @@ from urllib.parse import quote, unquote, urlsplit
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
-DEFAULT_CSS = "body{margin:0;background:transparent;color:#fff;font-family:system-ui,sans-serif} ul.task-list{list-style:none;padding-left:0}"
+# What every built-in theme needs to stay inside the frame and read over video.
+# A theme's own rules come after and win; a note's own css replaces all of it.
+_BASE_CSS = (
+    "body{margin:0;padding:8px 14px;overflow-wrap:break-word;text-shadow:0 1px 3px rgba(0,0,0,.9)} "
+    "img{max-width:100%;height:auto} a{color:#39ff6a} "
+    "pre{white-space:pre-wrap;background:rgba(0,0,0,.6);padding:.6em .8em;border-radius:8px} "
+    "code{background:rgba(0,0,0,.45);padding:.05em .3em;border-radius:4px} pre code{background:none;padding:0} "
+    "blockquote{margin:.6em 0;padding:.1em .9em;border-left:4px solid #39ff6a;background:rgba(0,0,0,.35)} "
+    "table{border-collapse:collapse;max-width:100%;margin:.6em 0;background:rgba(0,0,0,.35)} "
+    "th,td{padding:.3em .8em;border-bottom:1px solid rgba(255,255,255,.3);overflow-wrap:anywhere} "
+    + "".join(f'li[data-level="{n}"]{{margin-left:{n*1.2:g}em}} ' for n in range(1, 7)) +
+    "ul.task-list{list-style:none;padding-left:0} "
+    "ul.task-list li:not(.task)::before{content:'\\2022  '} "
+    "li.task input{appearance:none;font:inherit;width:.7em;height:.7em;margin:0 .35em 0 0;border:2px solid #fff;border-radius:4px} "
+    "li.task input:checked{background:#39ff6a;border-color:#39ff6a} "
+)
+DEFAULT_CSS = _BASE_CSS + "body{background:transparent;color:#fff;font-family:system-ui,sans-serif}"
 THEMES = {
- "tasklist": "body{margin:0;background:transparent;color:#fff;font:600 28px system-ui} ul.task-list{list-style:none;padding-left:0} li.done{opacity:.55;text-decoration:line-through}",
- "lower": "body{margin:0;background:rgba(10,10,18,.72);color:#fff;font:700 32px system-ui;padding:12px 18px;border-left:6px solid #39ff6a}",
- "news": "body{margin:0;background:transparent;color:#fff;font:600 26px system-ui} h1{font-size:40px} a{color:#39ff6a}",
- "plain": DEFAULT_CSS,
+    "tasklist": _BASE_CSS + "body{background:transparent;color:#fff;font:600 28px system-ui} li.done{opacity:.55;text-decoration:line-through}",
+    "lower": _BASE_CSS + "body{background:rgba(10,10,18,.72);color:#fff;font:700 32px system-ui;padding:12px 18px;border-left:6px solid #39ff6a}",
+    "news": _BASE_CSS + "body{background:transparent;color:#fff;font:600 26px system-ui} h1{font-size:40px}",
+    "plain": DEFAULT_CSS,
 }
 # Allowlist: anything not named here is dropped, so new browser features stay out by default.
 _TAGS = frozenset("a abbr b blockquote br code del details div em figcaption figure h1 h2 h3 h4 h5 h6 hr i img "
