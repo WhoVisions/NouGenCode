@@ -30,4 +30,8 @@ instead of a barely-configurable text source or static image blocks.
   stream shows it beside its problems, with a Check again button. `--once`
   prints the problems and exits 1 if there are any.
 
+- Built-in themes keep images and long lines inside the frame, indent nested
+  items and style links, quotes, tables and code for video. Your own `css` or
+  `css_path` replaces all of it.
+
 Code: `native/markdown_source.py`, 26 tests.

@@ -246,3 +246,12 @@ class Attacks(unittest.TestCase):
   self.assertIn('style="color:red"', render_markdown('<div style="color:red">x</div>'))
 
 if __name__=="__main__": unittest.main()
+
+
+def test_built_in_themes_keep_the_note_inside_the_frame_and_readable():
+    import markdown_source as ms
+    for css in ms.THEMES.values():
+        for rule in ("img{max-width:100%", "overflow-wrap", "white-space:pre-wrap", 'li[data-level="2"]', "a{color:"):
+            assert rule in css
+    own = ms.MarkdownSource(text="x", css="body{color:red}").render()["css"]
+    assert own == "body{color:red}"                      # a note's own css is used as written
