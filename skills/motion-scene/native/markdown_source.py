@@ -224,14 +224,16 @@ def _find_files(names: set[str], base_dir: str) -> dict[str, str]:
     return found
 
 def _file_name(address: str) -> str:
-    return posixpath.basename(_unslash(unquote(address))).lower()
+    return posixpath.basename(re.sub(r"^\s*file:", "", _unslash(unquote(address)), flags=re.I)).strip().lower()
 
 def _image_problems(images: list[tuple[str, str]], base_dir: str|None=None) -> list[str]:
     """One line for each image that will not show, with its address as the note has
     it, and where a file of that name is in the note's folder when there is one."""
     bad=[]
     for written,src in images:
-        if _is_share(written): why="image is on another machine"
+        if not written.strip(): why="image has no address"
+        elif re.match(r"^\s*file:(?![/\\])", written, re.I) and _is_share(written): why="image has a relative file: address, which is not loaded"
+        elif _is_share(written): why="image is on another machine"
         elif re.match(r"^[A-Za-z]:[\\/]", written): why="image has a drive path, which is not loaded"
         elif src=="#" and not _ABS_SRC.match(written) and _safe_url(written,"src"): why="image is outside the note folder"
         elif src.lower().startswith("file:") and not os.path.isfile(_file_path(src)): why="image not found"
@@ -242,7 +244,7 @@ def _image_problems(images: list[tuple[str, str]], base_dir: str|None=None) -> l
     d=[]
     for why,written in bad:
         at=found.get(_file_name(written))
-        d.append(f"{why}: {written if len(written)<=120 else written[:117]+'...'}"
+        d.append(f"{why}{': ' if written.strip() else ''}{written.strip() if len(written)<=120 else written[:117]+'...'}"
                  +(f" (use {quote(at, safe='/')})" if at else ""))
     return d
 

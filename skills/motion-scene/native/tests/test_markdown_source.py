@@ -42,6 +42,10 @@ class T(unittest.TestCase):
    self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), [])
    with open(p,"w",encoding="utf-8") as f: f.write("![a](old.png)")
    self.assertEqual(MarkdownSource(mode="file",path=p).diagnostics(), ["image not found: old.png"])
+ def test_diagnostics_names_an_empty_and_a_relative_file_address(self):
+  self.assertEqual(self._diag('<img src="">'), ["image has no address"])
+  self.assertEqual(self._diag("![a](file:../x.png)"), ["image has a relative file: address, which is not loaded: file:../x.png"])
+  self.assertEqual(self._diag("![a](file:i.png)",("i.png",)), ["image has a relative file: address, which is not loaded: file:i.png (use i.png)"])
  def test_diagnostics_names_a_drive_path(self):
   for form in ("![a](%s)", "<img src='%s'>"):
    self.assertIn("image has a drive path, which is not loaded: C:/o/x.png", self._diag(form%"C:/o/x.png"))
