@@ -182,6 +182,15 @@ class Attacks(unittest.TestCase):
  def test_diagnostics_describe_the_page(self):
   self.assertEqual(MarkdownSource(text="```\n<script>\n```").diagnostics(), [])
   self.assertIn("neutralised javascript: url", MarkdownSource(text="[x](javascript:alert(1))").diagnostics())
+ def test_img_dot_steps_cannot_build_a_share_address(self):
+  for src in ("file:///..//h/y.png", "file:///.//h/y.png", "file://localhost/..//h/y.png",
+              "/..//h/y.png", "/%2e%2e//h/y.png", "../../../..//h/y.png", "file:/a/..//h/y.png"):
+   for base in (None, "/vault"):
+    self.assertNotIn("h/y.png", render_markdown(f'<img src="{src}">', base), (base, src))
+    self.assertNotIn("h/y.png", render_markdown(f"![a]({src})", base), (base, src))
+  for src in ("file:///C:/a/../y.png", "/a//y.png", "a//y.png", "a.png?u=..//h", "https://e.com/..//h/y.png",
+              "data:image/png;base64,//..//AA"):
+   self.assertIn(f'src="{src}"', render_markdown(f'<img src="{src}">'), src)
  def test_style_cannot_cover_the_screen_or_load_images(self):
   for st in ("position:fixed;inset:0","position:/**/fixed","background:image-set('http://e/x' 1x)"):
    self.assertNotIn("style=", render_markdown(f'<div style="{st}">x</div>'))

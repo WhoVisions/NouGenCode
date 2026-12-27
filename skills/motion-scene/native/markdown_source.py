@@ -41,18 +41,30 @@ def _is_share(url: str) -> bool:
 
 def _share_form(u: str) -> bool:
     if u.startswith("//"): return True
-    if not u.startswith("file:"): return False
+    if not u.startswith("file:"):
+        # /..//h/x and ../../..//h/x name no machine until the browser applies the dot steps.
+        return not re.match(r"[a-z][a-z0-9+.-]*:", u) and _steps_to_share(u)
     rest = u[5:]; n = len(rest) - len(rest.lstrip("/"))
     # file:../x.png and file:x.png are relative: a file page resolves them from
     # its own folder, steps and all, so no folder rule can hold them. Refused
     # like a share. file:/x and file:C:/x name a full path and stay.
     if n == 0 and not re.match(r"[a-z][:|]", rest): return True
     if n >= 4: return True
-    if n != 2: return False                                  # file:x, file:/x, file:///x are local
+    if n != 2: return _steps_to_share(rest)                  # file:x, file:/x, file:///x are local
     host, _, path = rest[2:].partition("/")
     if re.fullmatch(r"[a-z][:|]", host): return False        # file://C:/x is read as a drive
-    if host in ("", "localhost"): return path.startswith("/")
+    if host in ("", "localhost"): return path.startswith("/") or _steps_to_share("/"+path)
     return True
+
+def _steps_to_share(path: str) -> bool:
+    """True when the path starts with // once . and .. steps are applied, as a
+    browser does: file:///..//h/x.png becomes file:////h/x.png, a network share."""
+    out=[]
+    for seg in re.split(r"[?#]", path, maxsplit=1)[0].lstrip("/").split("/"):
+        step=seg.replace("%2e", ".")
+        if step == "..": del out[-1:]
+        elif step != ".": out.append(seg)
+    return len(out) > 1 and out[0] == ""
 
 def _safe_url(url: str, attr: str) -> bool:
     u = re.sub(r"[\x00-\x20\x7f-\x9f]", "", url).lower()   # browsers ignore these inside a scheme
