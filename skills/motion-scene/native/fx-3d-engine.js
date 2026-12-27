@@ -218,14 +218,17 @@ function set(target, input, opts = {}) {
 /** fx_3d.json shape: {targets:{'#show':'cockpit',...}} or {preset|params, target}. */
 function fromConfig(config, opts = {}) {
   if (!config || typeof config !== 'object') throw new Error('config must be an object (fx_3d.json)');
-  const applied = {};
+  let wanted;
   if (config.targets) {
-    for (const [sel, spec] of Object.entries(config.targets))
-      applied[sel] = set(sel, spec && spec.preset ? spec.preset : spec, opts).transform;
+    wanted = Object.entries(config.targets).map(([sel, spec]) => [sel, spec && spec.preset ? spec.preset : spec]);
   } else {
-    const sel = config.target || '#show';
-    applied[sel] = set(sel, config.preset || config.params || {}, opts).transform;
+    wanted = [[config.target || '#show', config.preset || config.params || {}]];
   }
+  // Every target and pose is checked before the first one is applied, so a bad
+  // entry leaves the whole scene as it was.
+  for (const [sel, spec] of wanted) { resolveEl(sel, opts.document); normalize(spec); }
+  const applied = {};
+  for (const [sel, spec] of wanted) applied[sel] = set(sel, spec, opts).transform;
   return applied;
 }
 async function loadConfig(url = 'fx_3d.json', opts = {}) {
@@ -288,6 +291,7 @@ function controlsFromParams(input) {
 function mountController(root, { target = '#show', onChange = () => {}, document: doc } = {}) {
   const d = doc || (typeof document !== 'undefined' ? document : null);
   if (!d || !root) throw new Error('mountController needs a DOM root');
+  resolveEl(target, d); // a missing target adds no controls to root
   let current = normalize('flat').params;
   const emit = () => { const out = set(target, current, { document: d }); onChange(out.params, out.transform); };
   const bar = d.createElement('div'); bar.className = 'fx3d-presets';

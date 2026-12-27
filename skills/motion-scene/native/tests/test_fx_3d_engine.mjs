@@ -221,3 +221,19 @@ test('controller: a mode change survives the next slider move', () => {
   const slider = made.find((e) => e.dataset.key && e.on.input); slider.value = slider.max; slider.on.input();
   assert.equal(ctl.getParams().mode, 'orthographic'); assert.ok(!show.style.transform.includes('perspective('));
 });
+test('fromConfig: a bad later entry changes no earlier target', () => {
+  const show = { style: {} };
+  const doc = { querySelector: (s) => (s === '#show' ? show : null) };
+  for (const bad of [{ '#missing': 'flat' }, { '#show ': 'no-such-preset' }]) {
+    assert.throws(() => F.fromConfig({ targets: { '#show': 'cockpit', ...bad } }, { document: doc }));
+    assert.deepEqual(show.style, {});
+  }
+  assert.ok(F.fromConfig({ targets: { '#show': 'cockpit' } }, { document: doc })['#show']);
+});
+test('controller: a missing target adds nothing to the root', () => {
+  let added = 0;
+  const el = () => ({ style: {}, dataset: {}, appendChild() { added++; }, addEventListener() {} });
+  const doc = { createElement: el, querySelector: () => null };
+  assert.throws(() => F.mountController(el(), { target: '#gone', document: doc }), /target not found/);
+  assert.equal(added, 0);
+});
