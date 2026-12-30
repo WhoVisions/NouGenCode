@@ -1,7 +1,8 @@
 """ARC / beta-reader recruiter ledger.
 
-Recruit from proven readers first; feedback taken = loudest advocate.
-Captain approves every send — ledger drafts, never sends.
+Recruitment lifecycle for an offline planning ledger. No contact delivery.
+Record opaque local reader IDs only. Stage reports are not authorization,
+identity verification, or proof of consent. Ledger drafts, never sends.
 """
 from dataclasses import dataclass, field
 
@@ -32,8 +33,8 @@ class ARCRecruiter:
         if stage not in STAGES:
             raise ValueError(f"stage must be one of {STAGES}")
         r = next(r for r in self.readers if r.name == name)
-        if STAGES.index(stage) < STAGES.index(r.stage):
-            raise ValueError("stages only move forward")
+        if STAGES.index(stage) != STAGES.index(r.stage) + 1:
+            raise ValueError("record each successive stage; cannot skip or regress")
         r.stage = stage
         return r
 

@@ -1,5 +1,12 @@
 # YouTube Books leverage — 2026-12-30
 
+> **Release boundary (2026-12-30):** The notes below are original donor analysis,
+> not a release receipt. The installed command is now `nougencode books-plan`;
+> it produces candidate-only, offline plans. Raw address collection is disabled.
+> The 1,000-view rule is exploratory, motion coverage is planned not measured,
+> stage records do not authenticate consent, and publishing/capture remain
+> disabled pending dedicated release and consent adapters. See README.
+
 Donor: "YouTube Books just launched! 10 ways authors can take advantage of it"
 https://www.youtube.com/watch?v=h4LYmHRh9uw (transcript supplied by Dave 2026-12-30).
 Reversed natively: nothing downloaded, installed, subscribed, or copied.
