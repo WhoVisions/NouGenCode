@@ -324,3 +324,30 @@ available on PYTHONPATH:
 | Visibility | public |
 
 <!-- nougen:fleet-role:end -->
+
+### Books launch planning (candidate-only)
+
+The YouTube Books donor pattern is now an installed native planning command:
+
+```sh
+nougencode books-plan path/to/book-plan.json
+```
+
+Supply a JSON object with `book`, `source_ref`, `preview_chapters`,
+`total_chapters`, and `magnet: {"title": "...", "kind": "map",
+"delivery": "email"}`. Optional `segment`, `companions`, `beats`, and
+`variants` populate spoiler-safe companion content, planned motion, and
+exploratory packaging measures. The output is a candidate plan, not canon
+or a release receipt. Source references are caller-provided provenance, not
+independently verified. Chapter count and timing must come from the source.
+
+No real audience identifiers, personal addresses, external send, or publication
+are accepted by this command. A separate authenticated, consent/age-appropriate,
+revocable verified opt-in service and operator-authorized release adapter are
+prerequisites for live audience capture and publishing. The 1,000-view gate
+is exploratory only; use matched cohort evidence, CTR, retention and verified
+opt-ins. Planned motion coverage does not validate a rendered video.
+
+The installed module is `nougencode.ytbooks`. Run its tests through the normal
+gate: `uv run pytest -q`. The Books tests exercise the actual installed CLI
+from outside the checkout.

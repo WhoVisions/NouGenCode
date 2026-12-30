@@ -96,6 +96,9 @@ def main() -> int:
     p_scan.add_argument("--no-deps", action="store_true", help="Skip dependency scanner")
     p_scan.add_argument("--json", action="store_true", help="Output summary as JSON")
 
+    p_books = subparsers.add_parser("books-plan", help="Create a candidate Books launch plan (offline, no capture or publishing)")
+    p_books.add_argument("spec", type=Path, help="Path to chapter, companion and visual plan JSON")
+
     # Default scan flags
     parser.add_argument("path", nargs="?", default=".", help="Target directory or file to scan (default: current directory)")
     parser.add_argument("-i", "--interactive", action="store_true", help="Launch interactive autonomous terminal session")
@@ -108,6 +111,16 @@ def main() -> int:
     args = parser.parse_args()
 
     # Handle Subcommands
+    if args.subcommand == "books-plan":
+        from .ytbooks.plan import build_plan
+        try:
+            plan = build_plan(json.loads(args.spec.read_text(encoding="utf-8")))
+            print(json.dumps(plan, indent=2, allow_nan=False))
+        except (OSError, ValueError, KeyError, TypeError):
+            print("Invalid Books planning specification", file=sys.stderr)
+            return 1
+        return 0
+
     if args.subcommand == "cleanup":
         from .cleanup import load_weights, run_cleanup_pass
         report = run_cleanup_pass(args.root, weights=load_weights(args.weights),

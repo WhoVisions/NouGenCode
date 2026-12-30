@@ -12,6 +12,8 @@ class CompanionItem:
     spoiler_through_chapter: int = 0  # 0 = spoiler-free
 
     def __post_init__(self):
+        if type(self.spoiler_through_chapter) is not int or self.spoiler_through_chapter < 0:
+            raise ValueError("spoiler chapter must be a nonnegative integer")
         if self.kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}")
 
